@@ -5,12 +5,20 @@ from __future__ import annotations
 import logging
 import sys
 import uuid
+from importlib.metadata import EntryPoints
 from pathlib import Path
 
 import pytest
 
 from kasauti.checks.registry import CHECKS
-from kasauti.packs.registry import PackNotFound, discover_packs, get_pack, load_packs
+from kasauti.packs import registry
+from kasauti.packs.registry import (
+    PackNotFound,
+    clear_pack_cache,
+    discover_packs,
+    get_pack,
+    load_packs,
+)
 from kasauti.protocols import Pack
 
 BUILTIN = ("agent", "classification", "extraction", "generation")
@@ -174,6 +182,46 @@ def test_pack_whose_name_differs_from_its_entry_point_is_reported(temp_site: Pat
         assert "'other'" in failures["alias"]
     finally:
         sys.modules.pop(module, None)
+
+
+def test_discovery_is_cached_for_the_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    real = registry.entry_points
+
+    def counting(**kwargs: str) -> EntryPoints:
+        calls.append(kwargs["group"])
+        return real(**kwargs)
+
+    monkeypatch.setattr(registry, "entry_points", counting)
+    get_pack("extraction")
+    get_pack("agent")
+    load_packs()
+    discover_packs()
+    assert calls == [registry.ENTRY_POINT_GROUP]
+
+
+def test_clear_pack_cache_finds_a_pack_installed_later(temp_site: Path) -> None:
+    assert "late" not in load_packs()
+    module = _module_name()
+    _install_temp_package(
+        temp_site, {"late": f"{module}:PACK"}, {module: DUMMY_SOURCE.format(name="late")}
+    )
+    try:
+        assert "late" not in load_packs()
+        clear_pack_cache()
+        assert get_pack("late").name == "late"
+    finally:
+        sys.modules.pop(module, None)
+
+
+def test_callers_cannot_change_the_cached_discovery() -> None:
+    packs, failures = discover_packs()
+    packs.clear()
+    failures["x"] = "y"
+    load_packs().clear()
+    again, again_failures = discover_packs()
+    assert set(BUILTIN) <= set(again)
+    assert "x" not in again_failures
 
 
 def test_duplicate_of_a_builtin_name_keeps_the_builtin(temp_site: Path) -> None:
