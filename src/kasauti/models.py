@@ -7,8 +7,10 @@ changed copy with ``model_copy(update=...)``.
 
 from __future__ import annotations
 
+import ipaddress
 from datetime import datetime
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -43,6 +45,35 @@ def check_schema_version(found: int, what: str) -> None:
             f"{what} has schema_version {found}; this kasauti reads version "
             f"{SCHEMA_VERSION}. Upgrade kasauti or migrate the file."
         )
+
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+_METADATA_HOSTS = frozenset({"metadata.google.internal", "metadata.azure.internal"})
+
+
+def check_target_url(url: str) -> None:
+    """Refuse a target URL that would send secrets in clear text or reach link-local hosts.
+
+    ``https`` is required except for loopback hosts, where a product's own dev
+    server runs. Cloud metadata endpoints and link-local addresses are refused.
+    """
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme not in {"http", "https"} or not host:
+        raise ValueError("a target url must be an http(s) URL with a host")
+    if parts.username or parts.password:
+        raise ValueError("a target url may not carry credentials; use env and headers")
+    if host in _METADATA_HOSTS:
+        raise ValueError("a target url may not point at a cloud metadata endpoint")
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if address is not None and address.is_link_local:
+        raise ValueError("a target url may not point at a link-local address")
+    loopback = host in _LOOPBACK_HOSTS or (address is not None and address.is_loopback)
+    if parts.scheme == "http" and not loopback:
+        raise ValueError("a target url must use https unless the host is loopback")
 
 
 class Model(BaseModel):
@@ -159,12 +190,16 @@ class MetricDelta(Model):
     base: float
     head: float
     delta: float
-    low: float
-    high: float
+    # None when the interval is unbounded (a single unit). Never infinity: JSON cannot carry it.
+    low: float | None
+    high: float | None
     p_worse: float
     n: int
+    # None when no drop of any size would be caught, or the comparison was skipped.
     detectable_drop: float | None = None
     pass_k: float | None = None
+    # Share of head cases whose trials all agree (all pass or all fail). None with one trial.
+    consistency: float | None = None
     flipped_to_fail: list[str] = Field(default_factory=list)
     flipped_to_pass: list[str] = Field(default_factory=list)
     # True when base and head are judge scores corrected for measured judge error.
@@ -229,6 +264,21 @@ class TargetSpec(Model):
             raise ValueError("timeout_s must be > 0, retries >= 0 and concurrency >= 1")
         return self
 
+    @model_validator(mode="after")
+    def _secrets_stay_on_the_allowlist(self) -> TargetSpec:
+        if self.api_key_env is not None and self.api_key_env not in self.env:
+            raise ValueError(f"api_key_env {self.api_key_env!r} must also be listed under env")
+        for name in self.env:
+            if name.upper() == "GITHUB_TOKEN" or name.upper().startswith("ACTIONS_"):
+                raise ValueError(f"env may not expose the CI platform credential {name!r}")
+        return self
+
+    @model_validator(mode="after")
+    def _url_is_safe_to_call(self) -> TargetSpec:
+        if self.url is not None:
+            check_target_url(self.url)
+        return self
+
 
 _CHECK_KEYS = frozenset({"check", "metric", "field", "tags", "params"})
 
@@ -285,6 +335,24 @@ class GateSpec(Model):
     min_shared_cases: int = 20
 
 
+INVARIANCE_METRIC = "invariance"
+
+
+class InvarianceSpec(Model):
+    """Label-free invariance tests for a suite.
+
+    ``cases`` is the JSONL of derived cases that ``kasauti perturb`` writes. They
+    run beside the suite's own cases; each must produce the same value as its
+    source in every output path named in ``fields``. The result is the
+    ``invariance`` metric, which can be gated like any other.
+    """
+
+    cases: str
+    fields: list[str]
+    # Default operators for `kasauti perturb` when --ops is not given.
+    ops: list[str] = Field(default_factory=list)
+
+
 class SuiteConfig(Model):
     name: str
     target: TargetSpec
@@ -292,7 +360,12 @@ class SuiteConfig(Model):
     checks: list[CheckSpec] = Field(default_factory=list)
     gate: GateSpec = Field(default_factory=GateSpec)
     # Globs of the files that decide behaviour: prompts, extraction code, model settings.
+    # Empty means "unknown": every pull request runs the suite.
     fingerprint: list[str] = Field(default_factory=list)
+    # Names of non-secret environment settings (a model name, a thinking level) whose
+    # values change behaviour and so enter the fingerprint. Never list a secret here.
+    fingerprint_env: list[str] = Field(default_factory=list)
+    invariance: InvarianceSpec | None = None
     trials: int = 1
     pack: str | None = None
 

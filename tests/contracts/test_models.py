@@ -195,3 +195,72 @@ def test_get_path_reads_dotted_paths() -> None:
 
 def test_canonical_json_ignores_key_order() -> None:
     assert canonical_json({"b": 1, "a": "क"}) == canonical_json({"a": "क", "b": 1})
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.com/v1",
+        "ftp://example.com",
+        "https://user:pw@example.com",
+        "http://169.254.169.254/latest/meta-data",
+        "https://169.254.169.254/",
+        "https://metadata.google.internal/",
+        "not a url",
+    ],
+)
+def test_unsafe_target_urls_are_refused(url: str) -> None:
+    with pytest.raises(ValidationError):
+        TargetSpec(type="http", url=url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://api.example.com/v1",
+        "http://localhost:3000/x",
+        "http://127.0.0.1:8080",
+        "http://[::1]:9",
+    ],
+)
+def test_https_and_loopback_target_urls_are_accepted(url: str) -> None:
+    assert TargetSpec(type="http", url=url).url == url
+
+
+def test_api_key_env_must_be_on_the_env_allowlist() -> None:
+    with pytest.raises(ValidationError, match="must also be listed under env"):
+        TargetSpec(type="openai", model="m", api_key_env="OPENAI_API_KEY")
+    spec = TargetSpec(
+        type="openai", model="m", api_key_env="OPENAI_API_KEY", env=["OPENAI_API_KEY"]
+    )
+    assert spec.api_key_env == "OPENAI_API_KEY"
+
+
+@pytest.mark.parametrize("name", ["GITHUB_TOKEN", "github_token", "ACTIONS_RUNTIME_TOKEN"])
+def test_ci_platform_credentials_cannot_be_exposed_to_a_target(name: str) -> None:
+    with pytest.raises(ValidationError, match="CI platform credential"):
+        TargetSpec(type="command", run="x", env=[name])
+
+
+@pytest.mark.parametrize("path", ["items.--1", "items.²", "items.1x", "items."])
+def test_get_path_treats_a_malformed_index_as_missing(path: str) -> None:
+    assert get_path({"items": ["a", "b", "c"]}, path) is MISSING
+
+
+def test_metric_delta_with_an_unbounded_interval_round_trips() -> None:
+    delta = _DELTA.model_copy(update={"low": None, "high": None, "consistency": 0.9})
+
+    assert MetricDelta.model_validate_json(delta.model_dump_json()) == delta
+
+
+def test_suite_config_accepts_an_invariance_block() -> None:
+    suite = SuiteConfig.model_validate(
+        {
+            **_SUITE.model_dump(),
+            "fingerprint_env": ["EXTRACTION_MODEL"],
+            "invariance": {"cases": "cases.inv.jsonl", "fields": ["total"], "ops": ["typos"]},
+        }
+    )
+
+    assert suite.invariance is not None
+    assert suite.invariance.fields == ["total"]

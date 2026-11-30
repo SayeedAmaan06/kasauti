@@ -99,6 +99,36 @@
       "title": "GateSpec",
       "type": "object"
     },
+    "InvarianceSpec": {
+      "additionalProperties": false,
+      "description": "Label-free invariance tests for a suite.\n\n``cases`` is the JSONL of derived cases that ``kasauti perturb`` writes. They\nrun beside the suite's own cases; each must produce the same value as its\nsource in every output path named in ``fields``. The result is the\n``invariance`` metric, which can be gated like any other.",
+      "properties": {
+        "cases": {
+          "title": "Cases",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "ops": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Ops",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cases",
+        "fields"
+      ],
+      "title": "InvarianceSpec",
+      "type": "object"
+    },
     "MetricGate": {
       "additionalProperties": false,
       "description": "Gate rules for one metric.\n\nHigher-is-better metrics use ``min`` (floor on the head level) and\n``max_drop`` (largest tolerated fall, head minus base). The lower-is-better\nmetrics ``cost_usd`` and ``latency_ms`` use ``max`` and ``max_rise``.",
@@ -176,8 +206,26 @@
           "title": "Fingerprint",
           "type": "array"
         },
+        "fingerprint_env": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fingerprint Env",
+          "type": "array"
+        },
         "gate": {
           "$ref": "#/$defs/GateSpec"
+        },
+        "invariance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InvarianceSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "name": {
           "title": "Name",

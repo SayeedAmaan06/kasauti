@@ -26,7 +26,7 @@ def signed(x: float) -> str:
     return "+" + text
 
 
-def interval(low: float, high: float) -> str:
+def interval(low: float | None, high: float | None) -> str:
     return f"[{value(low)}, {value(high)}]"
 
 

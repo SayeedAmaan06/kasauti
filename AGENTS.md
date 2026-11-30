@@ -165,3 +165,61 @@ Equal fingerprints on both sides end as `pass` with "no behaviour files changed"
 no target calls. A base checkout with no suite of that name runs head only: floors and
 safety apply, the comparison is skipped and the report says why. Pull requests never load
 holdout cases. Exit codes: 0 pass or warn, 1 fail, 2 error.
+
+## Decisions after the Wave 1 review (these override anything above)
+
+**Trust model.** A same-repository pull request can edit `kasauti.yaml`, the cases, the
+target code and the workflow itself, so its author is trusted with the job's secrets, as in
+any CI that runs pull-request code. Fork pull requests get no secrets and run from the
+cache only. Kasauti's guards are defence in depth, not a sandbox, and `SECURITY.md` says so.
+`python` targets and `custom` checks run in the Kasauti process with its full environment.
+
+**Contract changes (already on main).** `TargetSpec` refuses an `api_key_env` that is not in
+`env`, the names `GITHUB_TOKEN` and `ACTIONS_*`, and URLs that are not https (loopback
+hosts may use http; link-local and metadata hosts are refused): see
+`models.check_target_url`. `MetricDelta.low` and `high` are `float | None` and never
+infinity; `detectable_drop` is `None` when nothing is detectable; `MetricDelta.consistency`
+is new. `SuiteConfig.invariance` (`InvarianceSpec`: `cases`, `fields`, `ops`) and
+`SuiteConfig.fingerprint_env` are new. `util.get_path` returns `MISSING` for a malformed index.
+
+**Units.** The unit key of a case is `RunResult.clusters[case_id]` when present, else
+`case:<case_id>`. A derived (perturbed) case always has tier `quality` and cluster
+`<source cluster>` or `case:<source id>`, so a source and its variants are one unit.
+
+**Trace vocabulary.** For an `llm_call` event, `args` holds what was sent to the model
+(`args["messages"]`, and any other request fields) and `text` holds the reply.
+`text_never_sent` scans `args` only.
+
+**Judge-scored metrics.** The per-result value that feeds a judge metric is `passed`
+(1 or 0), not `score`, because the calibration measures the pass decision.
+Check params for the judge check: `rubric` (path), `model`, `base_url`, `api_key_env`,
+`threshold` (default 1.0), `calibration` (path to a calibration JSON, optional).
+
+**Reliability.** `pass_k` is called with `k = trials`. `consistency` is the share of head
+cases whose trials all agree. Invariance compares derived trial `t` with source trial `t`;
+at temperature above 0 read it beside `consistency`.
+
+**The drop rule, stated exactly.** A metric fails on a drop when the point estimate is
+beyond the tolerance (`delta < -max_drop`) and the evidence that head is worse at all is
+strong (`p_worse >= p_threshold` after the Holm step-down). `p_worse` is not the
+probability that the drop exceeds `max_drop`, and no reason string may say it is.
+Graded metrics get `p_worse` from a seeded sign-flip permutation test, which is exact when
+nothing changed; the t interval is reported as approximate.
+
+**Fingerprint.** The pipeline's fingerprint is the sha256 of: `loader.fingerprint(globs,
+root, env)` where `env` holds only the `fingerprint_env` values, the canonical `TargetSpec`
+dump without `timeout_s`, `retries` and `concurrency`, and the suite name. The
+"no behaviour files changed" shortcut applies only when `fingerprint` globs are non-empty
+and the fingerprint, the cases hash, the rubric hashes and the suite's checks, gate and
+invariance config are all equal on both sides.
+
+**Cache.** `kasauti run` and `kasauti ci` take `--cache-dir DIR` (default `.kasauti/cache`
+under the config directory). Under `GITHUB_ACTIONS=true`, a cache directory holding
+git-tracked files is refused with exit code 2.
+
+**Negative checks.** `must_not_claim` passes when its `field` is absent from the output:
+nothing was claimed. Every check class declares the params it accepts and rejects the rest
+when built, so a typo such as `feild` or `tag` is an error, not a silent default.
+
+**Safety cases nobody checks.** A safety-tier case to which no check applies is a config
+error: `kasauti validate` reports it and `kasauti run` exits 2.

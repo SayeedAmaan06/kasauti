@@ -280,6 +280,22 @@
           }
         }
       },
+      "InvarianceSpec": {
+        "fields": {
+          "cases": {
+            "required": true,
+            "type": "str"
+          },
+          "fields": {
+            "required": true,
+            "type": "list[str]"
+          },
+          "ops": {
+            "required": false,
+            "type": "list[str]"
+          }
+        }
+      },
       "KasautiConfig": {
         "fields": {
           "schema_version": {
@@ -297,6 +313,10 @@
           "base": {
             "required": true,
             "type": "float"
+          },
+          "consistency": {
+            "required": false,
+            "type": "float | None"
           },
           "corrected": {
             "required": false,
@@ -324,7 +344,7 @@
           },
           "high": {
             "required": true,
-            "type": "float"
+            "type": "float | None"
           },
           "kind": {
             "required": true,
@@ -332,7 +352,7 @@
           },
           "low": {
             "required": true,
-            "type": "float"
+            "type": "float | None"
           },
           "metric": {
             "required": true,
@@ -470,9 +490,17 @@
             "required": false,
             "type": "list[str]"
           },
+          "fingerprint_env": {
+            "required": false,
+            "type": "list[str]"
+          },
           "gate": {
             "required": false,
             "type": "GateSpec"
+          },
+          "invariance": {
+            "required": false,
+            "type": "InvarianceSpec | None"
           },
           "name": {
             "required": true,

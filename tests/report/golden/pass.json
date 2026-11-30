@@ -4,6 +4,7 @@
     "deltas": [
       {
         "base": 1.0,
+        "consistency": null,
         "corrected": false,
         "delta": 0.0,
         "detectable_drop": 0.075,
@@ -21,6 +22,7 @@
       },
       {
         "base": 12.0,
+        "consistency": null,
         "corrected": false,
         "delta": 0.0,
         "detectable_drop": null,

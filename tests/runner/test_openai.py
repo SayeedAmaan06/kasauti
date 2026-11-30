@@ -27,6 +27,8 @@ def _reply(text: str) -> dict[str, Any]:
 
 
 def _make(handler: Callable[[httpx.Request], httpx.Response], **kw: Any) -> OpenAITarget:
+    if "api_key_env" in kw:
+        kw.setdefault("env", [kw["api_key_env"]])
     spec = TargetSpec(type="openai", model="m1", url="https://llm.invalid/v1", **kw)
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     return OpenAITarget(spec, client=client, sleep=_no_sleep)
