@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from kasauti.judge import prompt
-from kasauti.judge.rubric import Criterion, Rubric, load_rubric, rubric_hash
+from kasauti.judge.rubric import Criterion, Rubric, RubricFileError, load_rubric, rubric_hash
 
 RUBRIC_YAML = """\
 name: support-reply
@@ -87,6 +87,29 @@ def test_rubric_error_text_holds_no_values(tmp_path: Path) -> None:
 def test_non_mapping_yaml_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="mapping"):
         load_rubric(_write(tmp_path, "- a\n- b\n"))
+
+
+def test_missing_rubric_file_is_a_clear_error(tmp_path: Path) -> None:
+    with pytest.raises(RubricFileError, match=r"nope\.yaml: cannot read") as info:
+        load_rubric(tmp_path / "nope.yaml")
+
+    assert isinstance(info.value, ValueError)
+    assert info.value.__context__ is None
+
+
+def test_non_utf8_rubric_is_a_clear_error(tmp_path: Path) -> None:
+    path = tmp_path / "rubric.yaml"
+    path.write_bytes(b"name: caf\xe9\n")
+
+    with pytest.raises(RubricFileError, match=r"rubric\.yaml: not UTF-8"):
+        load_rubric(path)
+
+
+def test_rubric_with_a_byte_order_mark_loads(tmp_path: Path) -> None:
+    path = tmp_path / "rubric.yaml"
+    path.write_bytes(b"\xef\xbb\xbf" + RUBRIC_YAML.encode("utf-8"))
+
+    assert load_rubric(path).name == "support-reply"
 
 
 def test_hash_is_stable_and_hex(tmp_path: Path) -> None:
