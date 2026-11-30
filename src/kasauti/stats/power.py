@@ -1,21 +1,16 @@
-"""Power analysis: the smallest drop a paired pass-or-fail suite can detect."""
+"""Power analysis: the smallest drop a paired suite can detect under the full drop rule.
+
+The gate fails a metric on a drop when ``p_worse >= p_threshold`` and the point estimate
+is beyond the tolerance, ``delta < -max_drop``. Both functions here model both parts.
+"""
 
 from __future__ import annotations
 
 import math
 import random
 
-from kasauti.stats._special import betainc
-from kasauti.stats.paired import PRIOR
-
-
-def _p_worse_exact(n10: int, n01: int) -> float:
-    """``paired_binary``'s ``p_worse`` in the limit of infinitely many draws.
-
-    Under the Dirichlet posterior, ``p01 / (p01 + p10)`` is Beta(n01 + 1/2, n10 + 1/2),
-    so ``P(p01 < p10) = I_{1/2}(n01 + 1/2, n10 + 1/2)``.
-    """
-    return betainc(0.5, n01 + PRIOR, n10 + PRIOR)
+from kasauti.stats._special import t_ppf
+from kasauti.stats.paired import PRIOR, binary_p_worse
 
 
 def _min_n10(n01: int, max_n10: int, p_threshold: float) -> int | None:
@@ -23,20 +18,43 @@ def _min_n10(n01: int, max_n10: int, p_threshold: float) -> int | None:
 
     ``p_worse`` rises monotonically with ``n10``, so a bisection finds it.
     """
-    if _p_worse_exact(max_n10, n01) < p_threshold:
+    if binary_p_worse(max_n10, n01) < p_threshold:
         return None
     low, high = -1, max_n10  # p_worse(low) < threshold <= p_worse(high)
     while high - low > 1:
         mid = (low + high) // 2
-        if mid >= 0 and _p_worse_exact(mid, n01) >= p_threshold:
+        if mid >= 0 and binary_p_worse(mid, n01) >= p_threshold:
             high = mid
         else:
             low = mid
     return high
 
 
+def _min_n10_beyond(n01: int, n: int, max_drop: float) -> int:
+    """Smallest ``n10`` whose posterior-mean change is below ``-max_drop``.
+
+    The posterior mean of ``p01 - p10`` is ``(n01 - n10) / (n + 4 * PRIOR)``, so the
+    condition is ``n10 > n01 + max_drop * (n + 4 * PRIOR)``.
+    """
+    # Round first so float noise (0.1 * 102 == 10.200000000000001) cannot shift the floor.
+    return math.floor(round(n01 + max_drop * (n + 4 * PRIOR), 9)) + 1
+
+
+def _needed_n10(n01: int, n: int, p_threshold: float, max_drop: float) -> int | None:
+    """Smallest base-only count that the full drop rule flags, or None if none can."""
+    by_p = _min_n10(n01, n - n01, p_threshold)
+    if by_p is None:
+        return None
+    need = max(by_p, _min_n10_beyond(n01, n, max_drop))
+    return need if need <= n - n01 else None
+
+
 def _critical_drop(
-    rng: random.Random, n: int, discordance: float, needed: dict[int, int | None], thr: float
+    rng: random.Random,
+    n: int,
+    discordance: float,
+    needed: dict[int, int | None],
+    rule: tuple[float, float],
 ) -> float:
     """Simulate one suite and return the smallest true drop it would flag.
 
@@ -47,11 +65,12 @@ def _critical_drop(
     exceeds the ``needed``-th smallest of the remaining uniforms. That order statistic
     of ``m`` uniforms on ``[d/2, 1)`` is drawn directly from a Beta distribution.
     """
+    p_threshold, max_drop = rule
     half = discordance / 2.0
     n01 = sum(rng.random() < half for _ in range(n))
     rest = n - n01
     if n01 not in needed:
-        needed[n01] = _min_n10(n01, rest, thr)
+        needed[n01] = _needed_n10(n01, n, p_threshold, max_drop)
     need = needed[n01]
     if need is None:
         return math.inf
@@ -59,6 +78,15 @@ def _critical_drop(
         return 0.0
     order_stat = half + (1.0 - half) * rng.betavariate(need, rest - need + 1)
     return max(0.0, order_stat - discordance)
+
+
+def _check_common(name: str, power: float, p_threshold: float, max_drop: float) -> None:
+    if not 0.0 < power < 1.0:
+        raise ValueError(f"{name}: power must lie strictly between 0 and 1")
+    if not 0.5 <= p_threshold < 1.0:
+        raise ValueError(f"{name}: p_threshold must lie in [0.5, 1)")
+    if not 0.0 <= max_drop < 1.0:
+        raise ValueError(f"{name}: max_drop must lie in [0, 1)")
 
 
 def detectable_drop(
@@ -69,23 +97,27 @@ def detectable_drop(
     seed: int = 0,
     p_threshold: float = 0.95,
     draws: int = 2000,
+    max_drop: float = 0.0,
 ) -> float:
-    """Smallest true drop a suite of ``n`` paired pass-or-fail units would flag.
+    """Smallest true drop a suite of ``n`` paired pass-or-fail units would fail on.
 
     Follows Miller 2024 (arXiv 2411.00640), who asks every comparison to state its
     power, and uses the paired Dirichlet posterior of Bowyer et al., ICML 2025
     (arXiv 2503.01747). ``discordance`` is the base rate at which head and base
     disagree with no real change (split evenly between the two directions). A true
     drop ``x`` adds ``x`` to the base-only-passes rate, so ``p10 = d/2 + x`` and
-    ``p01 = d/2``. A run is flagged when ``p_worse >= p_threshold``. The result is the
-    smallest ``x`` flagged in at least ``power`` of ``draws`` simulated suites.
+    ``p01 = d/2``. A simulated suite is flagged only under the gate's full drop rule:
+    ``p_worse >= p_threshold`` and ``delta < -max_drop``. The result is the smallest
+    ``x`` flagged in at least ``power`` of ``draws`` simulated suites, so it is the blind
+    spot of the rule as the gate applies it, tolerance included.
 
-    Speed: ``draws`` here counts simulated suites, not posterior draws. Each suite's
-    ``p_worse`` is computed exactly as ``I_{1/2}(n01 + 1/2, n10 + 1/2)``, the limit of
-    ``paired_binary``'s Monte Carlo share, so no posterior sampling is needed. With
-    common random numbers each suite is flagged for every drop above its own critical
-    drop, so power rises monotonically with the drop and the search over drops is a
-    single sort. n = 300 runs in well under a second. Same seed, same result.
+    Speed: ``draws`` here counts simulated suites, not posterior draws. ``p_worse`` is
+    ``paired_binary``'s exact closed form. ``delta`` is modelled by the posterior mean
+    ``(n01 - n10) / (n + 2)``; ``paired_binary`` reports the posterior median, which
+    lies within Monte Carlo noise of it at these sizes. Both conditions rise with the
+    base-only count, so each suite has one critical count and, with common random
+    numbers, one critical drop: power rises monotonically with the drop and the search
+    is a single sort. n = 300 runs in well under half a second. Same seed, same result.
 
     Returns ``math.inf`` when no feasible drop (up to ``1 - discordance``) is flagged
     often enough, as happens for very small suites.
@@ -94,16 +126,52 @@ def detectable_drop(
         raise ValueError("detectable_drop: n must be at least 1")
     if not 0.0 <= discordance < 1.0:
         raise ValueError("detectable_drop: discordance must lie in [0, 1)")
-    if not 0.0 < power < 1.0:
-        raise ValueError("detectable_drop: power must lie strictly between 0 and 1")
-    if not 0.5 <= p_threshold < 1.0:
-        raise ValueError("detectable_drop: p_threshold must lie in [0.5, 1)")
+    _check_common("detectable_drop", power, p_threshold, max_drop)
     if draws < 1:
         raise ValueError("detectable_drop: draws must be at least 1")
     rng = random.Random(seed)  # noqa: S311 - seeded statistical sampling, not crypto
     needed: dict[int, int | None] = {}
-    critical = sorted(
-        _critical_drop(rng, n, discordance, needed, p_threshold) for _ in range(draws)
-    )
+    rule = (p_threshold, max_drop)
+    critical = sorted(_critical_drop(rng, n, discordance, needed, rule) for _ in range(draws))
     # Round first so float noise (0.7 * 10 == 7.000000000000001) cannot shift the index.
     return critical[math.ceil(round(power * draws, 9)) - 1]
+
+
+def detectable_drop_graded(
+    n: int,
+    sd: float,
+    *,
+    power: float = 0.8,
+    p_threshold: float = 0.95,
+    max_drop: float = 0.0,
+) -> float:
+    """Smallest true mean drop a graded metric over ``n`` paired units would fail on.
+
+    ``sd`` is the standard deviation of the per-unit differences. From the paired-t
+    power formula with ``se = sd / sqrt(n)`` and ``df = n - 1``: the test part of the
+    rule needs the mean below ``-t_{p_threshold, df} * se`` and the tolerance part needs
+    it below ``-max_drop``, so the drop flagged with probability ``power`` is
+    ``max(t_{p_threshold, df} * se, max_drop) + t_{power, df} * se``. The sign-flip test
+    that ``paired_graded`` uses has about the power of the t-test for near-normal,
+    mostly non-zero differences, and the simulation tests check the formula against it
+    at n = 30. The formula is approximate and slightly optimistic: it uses central t
+    quantiles, treats the two conditions as one threshold (when they are close, both
+    holding is a little rarer), and ignores how coarse the sign-flip p-value is at
+    small ``n`` or when many differences are exactly 0 (its largest ``p_worse`` is
+    ``1 - 2**-m`` for ``m`` non-zero differences).
+
+    Returns ``math.inf`` when undefined: ``n < 2`` (no degrees of freedom), or when even
+    an all-negative suite cannot reach ``p_threshold`` because the sign-flip test's
+    largest ``p_worse`` is ``1 - 2**-n``. ``sd == 0`` returns ``max_drop``.
+    """
+    name = "detectable_drop_graded"
+    if not (math.isfinite(sd) and sd >= 0.0):
+        raise ValueError(f"{name}: sd must be finite and non-negative")
+    _check_common(name, power, p_threshold, max_drop)
+    if n < 2 or 2.0**-n > 1.0 - p_threshold:
+        return math.inf
+    se = sd / math.sqrt(n)
+    if se == 0.0:
+        return max_drop
+    df = n - 1
+    return max(t_ppf(p_threshold, df) * se, max_drop) + t_ppf(power, df) * se

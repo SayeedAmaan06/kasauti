@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from kasauti.stats.reliability import pass_k
+from kasauti.stats.reliability import outcome_consistency, pass_k
 
 
 def test_pass_k_one_is_mean_trial_pass_rate() -> None:
@@ -26,6 +26,21 @@ def test_pass_k_falls_as_k_grows() -> None:
     values = [pass_k(outcomes, k) for k in range(1, 6)]
     assert values == sorted(values, reverse=True)
     assert values[-1] == 0.0
+
+
+def test_outcome_consistency_is_share_of_cases_whose_trials_agree() -> None:
+    outcomes = [[True, True, True], [False, False, False], [True, False, True], [False, True]]
+    assert outcome_consistency(outcomes) == 0.5
+
+
+def test_outcome_consistency_single_trials_always_agree() -> None:
+    assert outcome_consistency([[True], [False], [True]]) == 1.0
+
+
+@pytest.mark.parametrize("outcomes", [[], [[True, True], []]])
+def test_outcome_consistency_rejects_empty_input(outcomes: list[list[bool]]) -> None:
+    with pytest.raises(ValueError, match="outcome_consistency"):
+        outcome_consistency(outcomes)
 
 
 @pytest.mark.parametrize(

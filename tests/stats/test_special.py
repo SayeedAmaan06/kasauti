@@ -63,6 +63,38 @@ def test_special_functions_reject_bad_input(args: tuple[float, ...], func: objec
         func(*args)
 
 
+def test_t_ppf_is_fast() -> None:
+    import time
+
+    start = time.perf_counter()
+    for df in range(1, 400):
+        t_ppf(0.975, df)
+        t_ppf(0.9, df + 0.5)
+    # Bisection took about 17 ms a call (about 13 s here); Newton takes well under 1 s.
+    assert time.perf_counter() - start < 3.0
+
+
+@pytest.mark.parametrize("df", [0.5, 1, 2, 3, 30, 1000])
+@pytest.mark.parametrize("p", [1e-10, 0.01, 0.3, 0.7, 0.975, 1 - 1e-10])
+def test_t_ppf_inverts_cdf_across_df(df: float, p: float) -> None:
+    t = t_ppf(p, df)
+    assert math.isclose(t_cdf(t, df), p, rel_tol=1e-8, abs_tol=1e-13)
+
+
+@pytest.mark.parametrize(
+    ("x", "a", "b"),
+    [(0.5, 1e5, 1e5), (0.5, 5000.5, 4900.5), (0.999, 3e4, 2.0), (0.5, 0.5, 2000.5)],
+)
+def test_betainc_never_raises_on_large_parameters(x: float, a: float, b: float) -> None:
+    value = betainc(x, a, b)
+    assert 0.0 <= value <= 1.0
+    assert math.isclose(value + betainc(1.0 - x, b, a), 1.0, abs_tol=1e-9)
+
+
+def test_betainc_large_symmetric_parameters_give_a_half() -> None:
+    assert math.isclose(betainc(0.5, 1e5, 1e5), 0.5, abs_tol=1e-9)
+
+
 def test_t_converges_for_very_large_df() -> None:
     # As df grows the t distribution tends to the standard normal.
     assert math.isclose(t_ppf(0.975, 1e6), 1.95996, abs_tol=1e-4)

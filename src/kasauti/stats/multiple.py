@@ -17,6 +17,11 @@ def holm_reject(p_values: list[float], alpha: float = 0.05) -> list[bool]:
     chance of a wrong block at ``alpha``, the error target of Bowyer et al., ICML 2025
     (arXiv 2503.01747).
 
+    The gate passes ``p = 1 - p_worse``. For a graded metric that is a permutation
+    p-value; for a binary metric it is a posterior tail probability used as a p-value,
+    which is not a p-value by construction. The family-wise guarantee is therefore
+    approximate, and the simulation study checks it.
+
     Raises ``ValueError`` for p-values outside ``[0, 1]`` (or NaN) and for ``alpha``
     outside ``(0, 1)``.
     """
