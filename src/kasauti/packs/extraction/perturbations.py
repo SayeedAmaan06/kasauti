@@ -11,6 +11,7 @@ Pillow is imported only when an operator runs: install ``kasauti[image]``.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import random
 from collections.abc import Callable
@@ -99,6 +100,16 @@ class ImageOperator:
     def __init__(self, out_dir: Path = DEFAULT_VARIANT_DIR, base_dir: Path | None = None) -> None:
         self.out_dir = out_dir
         self.base_dir = base_dir
+
+    def with_root(self, root: Path) -> ImageOperator:
+        """A copy whose relative paths resolve against ``root``, the directory of kasauti.yaml.
+
+        The command line calls this on any perturbation that offers it, so image
+        paths in cases follow the same rule as every other path in the config.
+        """
+        clone = copy.copy(self)
+        clone.base_dir = root
+        return clone
 
     def _resolve(self, path: Path) -> Path:
         if path.is_absolute():
