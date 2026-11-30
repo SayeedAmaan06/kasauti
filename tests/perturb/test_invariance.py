@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from kasauti.models import Case, CaseOutput
-from kasauti.perturb.invariance import score_invariance
+from kasauti.models import Case, CaseOutput, CaseScore, CheckResult
+from kasauti.perturb.invariance import merge_invariance, score_invariance
 
 SRC = Case(id="c1", input={"t": "x"})
 DER = Case(id="c1~typos", input={"t": "y"}, derived_from="c1", cluster="c1", tier="safety")
@@ -94,6 +94,51 @@ def test_errored_derived_output_is_not_scored() -> None:
 
 def test_source_cases_and_unrun_derived_cases_produce_nothing() -> None:
     assert score_invariance([SRC, DER], [_out("c1", {"v": 1})], ["v"]) == []
+
+
+def _score(case_id: str, trial: int, *checks: str) -> CaseScore:
+    results = [CheckResult(check=c, metric=c, score=1.0, passed=True) for c in checks]
+    return CaseScore(case_id=case_id, trial=trial, tier="quality", results=results)
+
+
+def test_merge_invariance_appends_to_the_matching_case_and_trial() -> None:
+    scores = [
+        _score("c1", 0, "exact"),
+        _score("c1~typos", 0, "exact"),
+        _score("c1~typos", 1),
+        _score("c2", 0, "exact"),
+    ]
+    invariance = [_score("c1~typos", 1, "invariance"), _score("c1~typos", 0, "invariance")]
+    before = [s.model_dump() for s in scores]
+    merged = merge_invariance(scores, invariance)
+    assert [(s.case_id, s.trial) for s in merged] == [(s.case_id, s.trial) for s in scores]
+    assert [[r.check for r in s.results] for s in merged] == [
+        ["exact"],
+        ["exact", "invariance"],
+        ["invariance"],
+        ["exact"],
+    ]
+    assert [s.model_dump() for s in scores] == before
+    assert merged[0] is scores[0]
+
+
+def test_merge_invariance_keeps_an_unmatched_result_as_its_own_score() -> None:
+    lone = _score("c9~typos", 0, "invariance")
+    merged = merge_invariance([_score("c1", 0, "exact")], [lone])
+    assert [(s.case_id, s.trial) for s in merged] == [("c1", 0), ("c9~typos", 0)]
+    assert merged[1].results == lone.results
+
+
+def test_merge_invariance_refuses_two_results_for_one_case_and_trial() -> None:
+    twice = [_score("c1~typos", 0, "invariance"), _score("c1~typos", 0, "invariance")]
+    with pytest.raises(ValueError, match="c1~typos"):
+        merge_invariance([_score("c1~typos", 0)], twice)
+
+
+def test_score_invariance_documents_trial_pairing_and_noise() -> None:
+    doc = " ".join((score_invariance.__doc__ or "").split())
+    assert "trial" in doc
+    assert "temperature" in doc
 
 
 def test_fields_are_required() -> None:

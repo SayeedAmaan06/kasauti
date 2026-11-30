@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
@@ -38,7 +39,41 @@ class FakeClient:
         self.calls.append({"model": model, "system": system, "user": user})
         if self._reply is not None:
             return self._reply
-        return json.dumps(_reword(json.loads(user), "(reworded)"))
+        return json.dumps(_reword(fenced_input(user), "(reworded)"))
+
+
+def fenced_input(user: str) -> Any:
+    """The case input between the fence lines of a model operator's user message."""
+    lines = user.split("\n")
+    assert lines[0].startswith("<<<INPUT ")
+    assert lines[-1].startswith("<<<END INPUT ")
+    return json.loads("\n".join(lines[1:-1]))
+
+
+class SlowClient(FakeClient):
+    """A FakeClient that sleeps per call and records how many calls were in flight."""
+
+    def __init__(self, delays: dict[str, float]) -> None:
+        super().__init__()
+        self._delays = delays
+        self.in_flight = 0
+        self.max_in_flight = 0
+
+    async def complete(
+        self,
+        model: str,
+        system: str,
+        user: str,
+        *,
+        json_schema: dict[str, Any] | None = None,
+    ) -> str:
+        self.in_flight += 1
+        self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        try:
+            await asyncio.sleep(self._delays.get(fenced_input(user)["text"], 0.0))
+            return await super().complete(model, system, user, json_schema=json_schema)
+        finally:
+            self.in_flight -= 1
 
 
 @pytest.fixture
@@ -49,3 +84,8 @@ def fake_client() -> FakeClient:
 @pytest.fixture
 def make_client() -> type[FakeClient]:
     return FakeClient
+
+
+@pytest.fixture
+def make_slow_client() -> type[SlowClient]:
+    return SlowClient

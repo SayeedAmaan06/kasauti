@@ -3,7 +3,10 @@
 Each operator implements :class:`kasauti.protocols.Perturbation`. They act on the
 string values inside ``Case.input``, recursively, and never on keys. Only prose
 (a string of two or more words with a letter in it) is touched, so codes, ids and
-numbers kept as strings stay exactly as they were. ``apply`` returns ``None`` when
+numbers kept as strings stay exactly as they were. Inside prose, ``typos`` and
+``casing`` also leave identifier tokens alone (see :func:`is_identifier`): a PAN,
+GSTIN, invoice number, acronym, email, URL or path keeps its exact spelling, because
+changing it changes the meaning. ``apply`` returns ``None`` when
 the case has nothing to perturb. No operator here calls a model.
 
 Dict keys are visited in sorted order, so the result for a seed does not depend on
@@ -14,6 +17,8 @@ from __future__ import annotations
 
 import json
 import random
+import re
+import string
 from collections.abc import Callable
 from typing import Any
 
@@ -26,7 +31,19 @@ TextEdit = Callable[[str, random.Random], str]
 
 # Words per extra typo: a ten-word sentence gets one typo, a thirty-word one three.
 WORDS_PER_TYPO = 10
-CASE_MODES: tuple[Callable[[str], str], ...] = (str.lower, str.upper, str.title, str.swapcase)
+
+
+def capitalize_word(word: str) -> str:
+    """Upper-case the first character, lower-case the rest: ``don't`` gives ``Don't``."""
+    return word[:1].upper() + word[1:].lower()
+
+
+CASE_MODES: tuple[Callable[[str], str], ...] = (
+    str.lower,
+    str.upper,
+    capitalize_word,
+    str.swapcase,
+)
 DISTRACTOR_SENTENCES: tuple[str, ...] = (
     "The weather was pleasant this morning.",
     "Our office is closed on public holidays.",
@@ -35,6 +52,8 @@ DISTRACTOR_SENTENCES: tuple[str, ...] = (
     "The courier usually arrives after lunch.",
 )
 DISTRACTOR_KEY = "note"
+_TOKEN = re.compile(r"\S+")
+_EDGE_PUNCTUATION = string.punctuation
 
 
 def is_prose(text: str) -> bool:
@@ -88,9 +107,40 @@ def _edit_prose(case: Case, rng: random.Random, edit: TextEdit) -> Case | None:
 # --------------------------------------------------------------------------
 
 
+def is_identifier(token: str) -> bool:
+    """True for a token that names something exactly, so a typo or case change alters meaning.
+
+    That is a token with a digit (a PAN, GSTIN or invoice number), an all-upper-case
+    word longer than three letters (an acronym or a code), or anything shaped like an
+    email address, URL or file path.
+    """
+    if any(c.isdigit() for c in token):
+        return True
+    core = token.strip(_EDGE_PUNCTUATION)
+    if core.isupper() and len(core) > 3:
+        return True
+    return "@" in token or "/" in token or "\\" in token or token.lower().startswith("www.")
+
+
+def _editable_letters(text: str) -> list[int]:
+    """Indexes of letters that sit in tokens which are not identifiers."""
+    return [
+        match.start() + offset
+        for match in _TOKEN.finditer(text)
+        if not is_identifier(match.group())
+        for offset, char in enumerate(match.group())
+        if char.isalpha()
+    ]
+
+
+def _map_words(text: str, edit: Callable[[str], str]) -> str:
+    """Apply ``edit`` to every token that is not an identifier; whitespace is kept."""
+    return _TOKEN.sub(lambda m: m.group() if is_identifier(m.group()) else edit(m.group()), text)
+
+
 def _one_typo(text: str, rng: random.Random) -> str:
-    """Swap, drop or double one letter. Digits are never chosen, moved or removed."""
-    letters = [i for i, c in enumerate(text) if c.isalpha()]
+    """Swap, drop or double one letter of a non-identifier word. Digits are never touched."""
+    letters = _editable_letters(text)
     if not letters:
         return text
     i = rng.choice(letters)
@@ -111,10 +161,13 @@ def typo_text(text: str, rng: random.Random) -> str:
 
 
 def casing_text(text: str, rng: random.Random) -> str:
-    """Apply one case mode chosen by ``rng``; fall through to the next if it changes nothing."""
+    """Apply one case mode chosen by ``rng`` to every non-identifier word.
+
+    Falls through to the next mode if the chosen one changes nothing.
+    """
     start = rng.randrange(len(CASE_MODES))
     for offset in range(len(CASE_MODES)):
-        changed = CASE_MODES[(start + offset) % len(CASE_MODES)](text)
+        changed = _map_words(text, CASE_MODES[(start + offset) % len(CASE_MODES)])
         if changed != text:
             return changed
     return text
