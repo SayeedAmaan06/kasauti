@@ -8,6 +8,11 @@ from collections.abc import Callable, Sequence
 MORE_RESERVE = 64
 
 
+def cost(lines: Sequence[str]) -> int:
+    """Characters ``lines`` take in the body: each line plus its newline."""
+    return sum(len(line) + 1 for line in lines)
+
+
 class Budget:
     """Characters left for the body. Each line costs its length plus a newline."""
 
@@ -17,11 +22,11 @@ class Budget:
         self.truncated = False
 
     def fits(self, lines: Sequence[str], reserve: int = MORE_RESERVE) -> bool:
-        return sum(len(line) + 1 for line in lines) + reserve <= self.remaining
+        return cost(lines) + reserve <= self.remaining
 
     def take(self, lines: Sequence[str]) -> list[str]:
         """Spend on ``lines`` unconditionally (callers checked or reserved room)."""
-        self.remaining -= sum(len(line) + 1 for line in lines)
+        self.remaining -= cost(lines)
         return list(lines)
 
 
