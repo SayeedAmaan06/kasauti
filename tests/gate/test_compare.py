@@ -7,6 +7,7 @@ from gate_builders import Entry, load_fixture, passes, result, run_of, scored_ru
 
 from kasauti import aggregate
 from kasauti.compare import compare, judge_blocking
+from kasauti.gate import decide
 from kasauti.judge.calibration import corrected
 from kasauti.models import Calibration, Comparison, GateSpec, MetricDelta, MetricGate, RunResult
 
@@ -203,11 +204,71 @@ def test_graded_metric_uses_the_t_comparison_and_states_a_detectable_drop() -> N
     assert answer.flipped_to_fail == []
 
 
-def test_graded_identical_runs_have_no_detectable_drop() -> None:
-    run = scored_run({f"c{i}": 0.5 for i in range(30)})
-    answer = _delta(compare(run, run, GATE).deltas, "answer")
-    assert answer.detectable_drop is None
-    assert answer.p_worse == pytest.approx(0.5)
+def test_graded_identical_runs_carry_no_evidence_of_a_drop() -> None:
+    # All differences zero: the sign-flip test gives p = 1, so p_worse is 0.0.
+    run = scored_run({f"c{i}": 0.5 + (i % 4) / 10 for i in range(30)})
+    gate = GATE.model_copy(update={"metrics": {"answer": MetricGate(max_drop=0.05)}})
+    answer = _delta(compare(run, run, gate).deltas, "answer")
+    assert answer.kind == "graded"
+    assert answer.delta == 0.0
+    assert answer.p_worse == 0.0
+    # Zero spread: the smallest failing drop is the tolerance itself.
+    assert answer.detectable_drop == pytest.approx(0.05)
+    assert decide(compare(run, run, gate), gate).status == "pass"
+
+
+def test_graded_p_worse_is_seeded() -> None:
+    # 30 non-zero differences: more than 16, so the sign-flip test samples patterns.
+    base = scored_run({f"c{i}": 0.5 for i in range(30)})
+    head = scored_run({f"c{i}": 0.5 + (0.01 if i % 2 else -0.012) * (1 + i % 5) for i in range(30)})
+    first = _delta(compare(base, head, GATE).deltas, "answer").p_worse
+    again = _delta(compare(base, head, GATE).deltas, "answer").p_worse
+    other = GATE.model_copy(update={"seed": 7})
+    moved = _delta(compare(base, head, other).deltas, "answer").p_worse
+    assert first == again
+    assert first != moved
+
+
+def test_detectable_drop_includes_the_gated_tolerance() -> None:
+    base = scored_run(passes("c", 60, failing=[1, 2, 3]))
+    head = scored_run(passes("c", 60, failing=[4, 5, 6]))
+    loose = GateSpec(draws=1000, metrics={"answer": MetricGate(max_drop=0.2)})
+    ungated = GateSpec(draws=1000)
+    wide = _delta(compare(base, head, loose).deltas, "answer").detectable_drop
+    plain = _delta(compare(base, head, ungated).deltas, "answer").detectable_drop
+    assert wide is not None
+    assert plain is not None
+    assert wide > 0.2
+    assert wide > plain
+
+
+def test_graded_detectable_drop_scales_with_a_large_tolerance() -> None:
+    def run(shift: float) -> RunResult:
+        return run_of(
+            Entry(
+                case_id=f"c{i}", results=(result("answer", 1.0),), latency_ms=100 + shift * (i % 3)
+            )
+            for i in range(30)
+        )
+
+    gate = GateSpec(metrics={"latency_ms": MetricGate(max_rise=50.0)})
+    latency = _delta(compare(run(0.0), run(10.0), gate).deltas, "latency_ms")
+    assert latency.detectable_drop is not None
+    assert latency.detectable_drop > 50.0
+
+
+def test_safety_case_with_an_errored_output_is_unchecked() -> None:
+    entries = [Entry(case_id=f"c{i}", results=(result("answer", 1.0),)) for i in range(20)]
+    entries += [
+        Entry(case_id="s1", tier="safety", trial=0, results=(result("no_leak", 1.0),)),
+        Entry(case_id="s1", tier="safety", trial=1, error="timeout"),
+        Entry(case_id="s2", tier="safety", results=()),
+        Entry(case_id="s3", tier="safety", results=(result("no_leak", 1.0),)),
+    ]
+    head = run_of(entries, trials=2)
+    cmp = compare(head, head, GATE)
+    assert cmp.safety_unchecked == ["s1", "s2"]
+    assert cmp.safety_failures == []
 
 
 def test_tiny_binary_suite_never_reports_infinity() -> None:
