@@ -38,6 +38,8 @@ def _parse_line(path: Path, lineno: int, line: str) -> Case:
         data: Any = json.loads(line)
     except json.JSONDecodeError as err:
         raise CaseFileError(f"{path}:{lineno}: invalid JSON: {err.msg}") from None
+    except RecursionError:
+        raise CaseFileError(f"{path}:{lineno}: JSON is nested too deeply") from None
     if not isinstance(data, dict):
         raise CaseFileError(f"{path}:{lineno}: each line must be a JSON object")
     try:
@@ -46,19 +48,28 @@ def _parse_line(path: Path, lineno: int, line: str) -> Case:
         raise CaseFileError(f"{path}:{lineno}: invalid case: {_validation_summary(err)}") from None
 
 
+def _jsonl_lines(text: str) -> list[str]:
+    """Split on ``\\n`` only, dropping one trailing ``\\r`` per line.
+
+    ``str.splitlines`` also splits on U+2028, U+0085, ``\\x0b``, ``\\x0c`` and
+    ``\\x1c``, which JSON allows raw inside a string, so it would break a line.
+    """
+    return [line.removesuffix("\r") for line in text.split("\n")]
+
+
 def load_cases(path: Path, split: Split | None = "dev") -> list[Case]:
     """Read a JSONL cases file, keeping only cases of ``split`` (``None`` keeps all).
 
     Blank lines are skipped. Duplicate ids are rejected across every split, so a
-    holdout case can never shadow a dev case.
+    holdout case can never shadow a dev case. A leading UTF-8 BOM is ignored.
     """
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         raise CaseFileError(f"{path}: cases file not found") from None
     seen: dict[str, int] = {}
     cases: list[Case] = []
-    for lineno, line in enumerate(text.splitlines(), start=1):
+    for lineno, line in enumerate(_jsonl_lines(text), start=1):
         if not line.strip():
             continue
         case = _parse_line(path, lineno, line)
@@ -70,6 +81,27 @@ def load_cases(path: Path, split: Split | None = "dev") -> list[Case]:
         cases.append(case)
     kept = [c for c in cases if split is None or c.split == split]
     logger.debug("loaded %d of %d cases from %s", len(kept), len(cases), path)
+    return kept
+
+
+def load_invariance_cases(path: Path, sources: list[Case]) -> list[Case]:
+    """Load the derived cases ``kasauti perturb`` wrote, for the loaded ``sources``.
+
+    Every split is read. A derived case is kept only when its ``derived_from``
+    is the id of a loaded source, so holdout variants never ride along with dev
+    sources. Each kept case gets tier ``quality``. A case with no
+    ``derived_from``, or whose id equals a source id, is an error.
+    """
+    source_ids = {c.id for c in sources}
+    kept: list[Case] = []
+    for case in load_cases(path, split=None):
+        if case.derived_from is None:
+            raise CaseFileError(f"{path}: invariance case {case.id!r} has no derived_from")
+        if case.id in source_ids:
+            raise CaseFileError(f"{path}: invariance case id {case.id!r} collides with a source")
+        if case.derived_from in source_ids:
+            kept.append(case.model_copy(update={"tier": "quality"}))
+    logger.debug("kept %d invariance cases from %s", len(kept), path)
     return kept
 
 
@@ -111,6 +143,10 @@ def fingerprint(globs: list[str], root: Path, env: dict[str, str]) -> str:
 
     It changes only when a matched file's path or content changes, a file starts
     or stops matching, or an ``env`` value changes.
+
+    With empty ``globs`` (legal: "always run") the result depends on ``env``
+    alone, so on its own it does not identify a target. The pipeline hashes it
+    together with the target spec and the suite name.
     """
     files: set[Path] = set()
     for found in expand_globs(globs, root).values():
