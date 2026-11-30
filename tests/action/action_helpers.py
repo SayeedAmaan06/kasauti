@@ -61,9 +61,17 @@ def find_bash() -> str | None:
         git = shutil.which("git")
         if git is None:
             return None
-        for candidate in (Path(git).parent / "bash.exe", Path(git).parents[1] / "bin" / "bash.exe"):
-            if candidate.is_file():
-                return str(candidate)
+        # git.exe sits in Git/cmd or Git/mingw64/bin depending on how the shell was started.
+        here = Path(git).resolve()
+        roots = [here.parent, *here.parents[1:3]]
+        for root in roots:
+            for candidate in (
+                root / "bash.exe",
+                root / "bin" / "bash.exe",
+                root / "usr" / "bin" / "bash.exe",
+            ):
+                if candidate.is_file():
+                    return str(candidate)
         return None
     return shutil.which("bash")
 
