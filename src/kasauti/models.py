@@ -213,6 +213,9 @@ class Comparison(Model):
     added: list[str] = Field(default_factory=list)
     removed: list[str] = Field(default_factory=list)
     safety_failures: list[str] = Field(default_factory=list)
+    # Safety cases whose head output errored, so nothing could be checked. The gate
+    # treats any entry as `error`: an unverified safety case never passes quietly.
+    safety_unchecked: list[str] = Field(default_factory=list)
     error_rate: float = 0
     notes: list[str] = Field(default_factory=list)
 

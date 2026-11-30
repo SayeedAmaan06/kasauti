@@ -48,7 +48,8 @@
       "5 head outputs errored and were left out of the metrics"
     ],
     "removed": [],
-    "safety_failures": []
+    "safety_failures": [],
+    "safety_unchecked": []
   },
   "manifests": {
     "base": {

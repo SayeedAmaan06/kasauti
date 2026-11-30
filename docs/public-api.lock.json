@@ -245,6 +245,10 @@
           "safety_failures": {
             "required": false,
             "type": "list[str]"
+          },
+          "safety_unchecked": {
+            "required": false,
+            "type": "list[str]"
           }
         }
       },
