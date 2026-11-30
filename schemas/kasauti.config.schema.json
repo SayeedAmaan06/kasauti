@@ -1,0 +1,360 @@
+{
+  "$defs": {
+    "CheckSpec": {
+      "additionalProperties": true,
+      "description": "One check in a suite. Keys other than the named ones become ``params``.",
+      "properties": {
+        "check": {
+          "title": "Check",
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "metric": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Metric"
+        },
+        "params": {
+          "additionalProperties": true,
+          "title": "Params",
+          "type": "object"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "check"
+      ],
+      "title": "CheckSpec",
+      "type": "object"
+    },
+    "GateSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "draws": {
+          "default": 20000,
+          "title": "Draws",
+          "type": "integer"
+        },
+        "max_error_rate": {
+          "default": 0.05,
+          "title": "Max Error Rate",
+          "type": "number"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricGate"
+          },
+          "title": "Metrics",
+          "type": "object"
+        },
+        "min_shared_cases": {
+          "default": 20,
+          "title": "Min Shared Cases",
+          "type": "integer"
+        },
+        "on_inconclusive": {
+          "default": "warn",
+          "enum": [
+            "warn",
+            "fail"
+          ],
+          "title": "On Inconclusive",
+          "type": "string"
+        },
+        "p_threshold": {
+          "default": 0.95,
+          "title": "P Threshold",
+          "type": "number"
+        },
+        "seed": {
+          "default": 0,
+          "title": "Seed",
+          "type": "integer"
+        }
+      },
+      "title": "GateSpec",
+      "type": "object"
+    },
+    "MetricGate": {
+      "additionalProperties": false,
+      "description": "Gate rules for one metric.\n\nHigher-is-better metrics use ``min`` (floor on the head level) and\n``max_drop`` (largest tolerated fall, head minus base). The lower-is-better\nmetrics ``cost_usd`` and ``latency_ms`` use ``max`` and ``max_rise``.",
+      "properties": {
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "max_drop": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Drop"
+        },
+        "max_rise": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Rise"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        }
+      },
+      "title": "MetricGate",
+      "type": "object"
+    },
+    "SuiteConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "cases": {
+          "title": "Cases",
+          "type": "string"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/CheckSpec"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "fingerprint": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fingerprint",
+          "type": "array"
+        },
+        "gate": {
+          "$ref": "#/$defs/GateSpec"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "pack": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pack"
+        },
+        "target": {
+          "$ref": "#/$defs/TargetSpec"
+        },
+        "trials": {
+          "default": 1,
+          "title": "Trials",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "target",
+        "cases"
+      ],
+      "title": "SuiteConfig",
+      "type": "object"
+    },
+    "TargetSpec": {
+      "additionalProperties": false,
+      "description": "How to call the system under test.\n\n``command``: ``run`` is a command line; the case input goes to stdin as\nJSON and stdout must be one JSON value. ``http``: POST the input as JSON to\n``url``. ``python``: ``function`` is ``module:function``, sync or async,\ntaking the input dict. ``openai``: a bare chat model at ``url`` (an\nOpenAI-compatible base URL), named by ``model``.",
+      "properties": {
+        "api_key_env": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Key Env"
+        },
+        "concurrency": {
+          "default": 4,
+          "title": "Concurrency",
+          "type": "integer"
+        },
+        "env": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Env",
+          "type": "array"
+        },
+        "function": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Function"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "retries": {
+          "default": 1,
+          "title": "Retries",
+          "type": "integer"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run"
+        },
+        "system": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "System"
+        },
+        "timeout_s": {
+          "default": 60,
+          "title": "Timeout S",
+          "type": "number"
+        },
+        "type": {
+          "enum": [
+            "command",
+            "http",
+            "python",
+            "openai"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "TargetSpec",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "suites": {
+      "items": {
+        "$ref": "#/$defs/SuiteConfig"
+      },
+      "title": "Suites",
+      "type": "array"
+    }
+  },
+  "required": [
+    "suites"
+  ],
+  "title": "kasauti.yaml",
+  "type": "object"
+}
