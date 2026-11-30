@@ -6,7 +6,8 @@ estimate ``(p + q0 - 1) / (q0 + q1 - 1)`` with a confidence interval that carrie
 sampling error of ``p``, ``q0`` and ``q1``, following Lee et al. (2025, arXiv
 2511.21140): a delta-method standard error on Agresti-Coull style adjusted rates.
 ``judge_can_block`` says whether a calibration is strong and current enough for a
-judge-scored metric to fail the gate; ``youden_interval`` and ``describe`` say how
+judge-scored metric to fail the gate (among other things it needs 50 labels in total
+and at least 25 of each class); ``youden_interval`` and ``describe`` say how
 firm that calibration is. Labels are read by ``kasauti.judge.labels.load_labels``.
 """
 
@@ -22,6 +23,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from kasauti.judge.blocking import judge_can_block
 from kasauti.judge.check import JudgeCheck, parse_threshold
 from kasauti.judge.files import invalid_fields, read_text
 from kasauti.judge.labels import Label
@@ -30,12 +32,20 @@ from kasauti.models import Calibration, CheckResult, CheckSpec
 from kasauti.protocols import ModelClient
 from kasauti.stats.intervals import wilson
 
+__all__ = [  # judge_can_block is defined in kasauti.judge.blocking; this is its public home
+    "CalibrationError",
+    "CalibrationFileError",
+    "calibrate",
+    "corrected",
+    "describe",
+    "judge_can_block",
+    "load_calibration",
+    "save_calibration",
+    "youden_interval",
+]
+
 logger = logging.getLogger("kasauti.judge.calibration")
 
-MIN_LABELS = 50
-# 25 of each class: with 20 the corrected interval covered about 0.92 at extreme rates.
-MIN_LABELS_PER_CLASS = 25
-MIN_YOUDEN = 0.5
 CONCURRENCY = 4
 MAX_IDS_SHOWN = 5
 
@@ -140,8 +150,9 @@ def corrected(
     contain the reported point estimate.
 
     Measured coverage at level 0.95 (seeded simulations in the tests): 0.93 to 0.99
-    with 50 labels per class; at the smallest calibration that can block (20 and 30
-    labels, J near 0.5) it falls to about 0.92 at true rates near 0 or 1.
+    with 50 labels per class; at the smallest calibration that can block (50 labels
+    in total, 25 of each class, J near 0.5) it is 0.92 to 0.99, falling to about
+    0.92 to 0.93 at true rates near 0 or 1.
     """
     if n < 1:
         raise ValueError("n must be at least 1")
@@ -170,26 +181,6 @@ def corrected(
     low = min(_clip(centre - half), estimate)
     high = max(_clip(centre + half), estimate)
     return estimate, low, high
-
-
-def judge_can_block(
-    cal: Calibration | None, rubric_hash: str, model: str, *, threshold: float = 1.0
-) -> bool:
-    """True only for a current, strong calibration of this exact rubric, model and threshold.
-
-    Both label classes must be represented: sensitivity measured on a handful of
-    positive labels is not a measurement. The strength rule uses the point estimate of
-    Youden's J (the plan's rule); ``youden_interval`` shows how firm that estimate is.
-    """
-    if cal is None:
-        return False
-    if cal.rubric_hash != rubric_hash or cal.model != model:
-        return False
-    if not math.isclose(cal.threshold, threshold, abs_tol=1e-9):
-        return False
-    if cal.n0 + cal.n1 < MIN_LABELS or min(cal.n0, cal.n1) < MIN_LABELS_PER_CLASS:
-        return False
-    return cal.q0 + cal.q1 - 1 >= MIN_YOUDEN
 
 
 def _successes(rate: float, n: int) -> int:

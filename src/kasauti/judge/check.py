@@ -21,11 +21,13 @@ from typing import Any
 import jsonschema
 
 from kasauti.clients.errors import ModelClientError
+from kasauti.clients.openai_compat import base_url_problems
 from kasauti.judge import prompt
+from kasauti.judge.blocking import judge_can_block
 from kasauti.judge.family import model_family
 from kasauti.judge.rubric import Rubric
 from kasauti.judge.rubric import rubric_hash as hash_rubric
-from kasauti.models import Case, CaseOutput, CheckResult, CheckSpec
+from kasauti.models import Calibration, Case, CaseOutput, CheckResult, CheckSpec
 from kasauti.protocols import ModelClient
 from kasauti.util import MISSING, canonical_json, get_path
 
@@ -74,6 +76,12 @@ def parse_threshold(value: Any) -> float:
     if not 0.0 < threshold <= 1.0:  # also False for NaN
         raise ValueError("judge threshold must be a number in (0, 1]")
     return threshold
+
+
+def _as_calibration(value: object) -> Calibration | None:
+    if value is not None and not isinstance(value, Calibration):
+        raise TypeError("calibration must be a kasauti.models.Calibration or None")
+    return value
 
 
 def _decode(raw: str) -> Any:
@@ -128,7 +136,9 @@ class JudgeCheck:
         model: str,
         target_model: str | None = None,
         token_factory: Callable[[], str] = _new_token,
+        calibration: Calibration | None = None,
     ) -> None:
+        self._calibration = _as_calibration(calibration)
         self.spec = spec
         self.name = spec.check
         self.metric = spec.metric_name
@@ -160,6 +170,48 @@ class JudgeCheck:
     def model(self) -> str:
         """The judge model id."""
         return self._model
+
+    @property
+    def calibration(self) -> Calibration | None:
+        """The calibration supplied for this judge, or None. It never changes once set."""
+        return self._calibration
+
+    @calibration.setter
+    def calibration(self, value: Calibration | None) -> None:
+        # Set-once, for code that attaches a calibration right after construction
+        # (kasauti.wiring does); pass ``calibration=`` to the constructor instead.
+        if self._calibration is not None:
+            raise AttributeError("a judge check's calibration cannot be replaced")
+        self._calibration = _as_calibration(value)
+
+    @property
+    def can_block(self) -> bool:
+        """Whether this judge may fail the gate: ``judge_can_block`` on its own calibration,
+        rubric hash, model and threshold (50 labels in total, at least 25 of each class)."""
+        return judge_can_block(
+            self._calibration, self._rubric_hash, self._model, threshold=self._threshold
+        )
+
+    def preflight(self) -> list[str]:
+        """Setup problems found without any network call or API key, as safe text.
+
+        Covers the ``base_url`` param (``base_url_problems``), a rubric with no
+        criteria and a ``threshold`` param out of range. Whether the API key variable
+        is set is the caller's check. Empty when nothing is wrong.
+        """
+        problems: list[str] = []
+        base_url = self.spec.params.get("base_url")
+        if base_url is not None and not isinstance(base_url, str):
+            problems.append("judge base_url must be a string")
+        elif base_url is not None:
+            problems.extend(f"judge base_url: {p}" for p in base_url_problems(base_url))
+        if not self.rubric.criteria:
+            problems.append(f"rubric {self.rubric.name!r} has no criteria")
+        try:
+            parse_threshold(self.spec.params.get("threshold", 1.0))
+        except ValueError as exc:
+            problems.append(str(exc))
+        return problems
 
     def applies(self, case: Case) -> bool:
         return not self.spec.tags or bool(set(self.spec.tags) & set(case.tags))
