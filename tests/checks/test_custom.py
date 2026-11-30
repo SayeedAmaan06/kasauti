@@ -73,6 +73,57 @@ async def test_custom_failure_is_an_error_result(custom_module: str) -> None:
     assert wrong is not None
 
 
+def _write_module(root: Path, name: str, body: str) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / f"{name}.py").write_text(textwrap.dedent(body), encoding="utf-8", newline="\n")
+
+
+async def test_custom_loads_from_root_without_sys_path(tmp_path: Path) -> None:
+    # Two projects with a module of the same name must not share it.
+    _write_module(tmp_path / "a", "kasauti_root_mod", "def f(case, out):\n    return 1.0\n")
+    _write_module(tmp_path / "b", "kasauti_root_mod", "def f(case, out):\n    return 0.25\n")
+    path_before = list(sys.path)
+    spec = CheckSpec(check="custom", function="kasauti_root_mod:f")
+    check_a = build_check(spec, root=tmp_path / "a")
+    check_b = build_check(spec, root=tmp_path / "b")
+    assert (await check_a.score(CASE, OUT)).score == 1.0
+    assert (await check_b.score(CASE, OUT)).score == 0.25
+    assert sys.path == path_before
+    assert "kasauti_root_mod" not in sys.modules
+
+
+def test_custom_root_shares_one_module_per_file(tmp_path: Path) -> None:
+    _write_module(tmp_path, "kasauti_once_mod", "LOADS = []\nLOADS.append(1)\nf = len\n")
+    first = build_check(CheckSpec(check="custom", function="kasauti_once_mod:f"), root=tmp_path)
+    second = build_check(CheckSpec(check="custom", function="kasauti_once_mod:f"), root=tmp_path)
+    assert first.function is second.function  # type: ignore[attr-defined]
+
+
+def test_custom_root_loads_a_dotted_module(tmp_path: Path) -> None:
+    _write_module(tmp_path / "pkg", "__init__", "")
+    _write_module(tmp_path / "pkg", "checks", "def f(case, out):\n    return True\n")
+    build_check(CheckSpec(check="custom", function="pkg.checks:f"), root=tmp_path)
+
+
+def test_custom_root_errors_hide_the_import_message(tmp_path: Path) -> None:
+    _write_module(tmp_path, "kasauti_bad_mod", "raise RuntimeError('customer secret')\n")
+    with pytest.raises(ValueError, match="RuntimeError") as info:
+        build_check(CheckSpec(check="custom", function="kasauti_bad_mod:f"), root=tmp_path)
+    assert "secret" not in str(info.value)
+    assert info.value.__cause__ is None
+    assert info.value.__suppress_context__
+    with pytest.raises(ValueError, match="cannot find"):
+        build_check(CheckSpec(check="custom", function="absent_mod:f"), root=tmp_path)
+    with pytest.raises(ValueError, match="module:function"):
+        build_check(CheckSpec(check="custom", function="../evil:f"), root=tmp_path)
+
+
+def test_custom_without_root_hides_the_import_message(custom_module: str) -> None:
+    with pytest.raises(ValueError, match="import") as info:
+        build_check(CheckSpec(check="custom", function="kasauti_no_such_mod_xyz:f"))
+    assert info.value.__suppress_context__
+
+
 def test_custom_bad_function_spec(custom_module: str) -> None:
     with pytest.raises(ValueError, match="module:function"):
         build_check(CheckSpec(check="custom", function="nocolon"))

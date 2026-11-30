@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable
 
 from kasauti.models import Case, CaseOutput, CaseScore, CheckResult
 from kasauti.protocols import Check
@@ -33,13 +34,47 @@ async def _safe_score(
             )
 
 
+def _applies(check: Check, case: Case) -> bool | CheckResult:
+    """``check.applies(case)``, or an error result when ``applies`` itself raises."""
+    try:
+        return bool(check.applies(case))
+    except Exception as exc:
+        logger.warning("check %s applies() raised %s", check.name, type(exc).__name__)
+        return CheckResult(
+            check=check.name,
+            metric=check.metric,
+            score=0.0,
+            passed=False,
+            error=f"applies raised {type(exc).__name__}",
+        )
+
+
+def applicable_checks(case: Case, checks: list[Check]) -> list[Check]:
+    """The checks that produce a ``CheckResult`` for ``case``, in order.
+
+    A check whose ``applies`` raises is included: scoring reports it as an
+    error for this case, so the case is not unchecked.
+    """
+    return [c for c in checks if _applies(c, case) is not False]
+
+
+async def _ready(result: CheckResult) -> CheckResult:
+    return result
+
+
 async def _score_one(
     case: Case, out: CaseOutput, checks: list[Check], limit: asyncio.Semaphore
 ) -> CaseScore:
     if out.error is not None:
         return CaseScore(case_id=out.case_id, trial=out.trial, tier=case.tier, results=[])
-    applicable = [c for c in checks if c.applies(case)]
-    results = await asyncio.gather(*(_safe_score(c, case, out, limit) for c in applicable))
+    pending: list[Awaitable[CheckResult]] = []
+    for check in checks:
+        verdict = _applies(check, case)
+        if isinstance(verdict, CheckResult):
+            pending.append(_ready(verdict))
+        elif verdict:
+            pending.append(_safe_score(check, case, out, limit))
+    results = await asyncio.gather(*pending)
     return CaseScore(case_id=out.case_id, trial=out.trial, tier=case.tier, results=list(results))
 
 
