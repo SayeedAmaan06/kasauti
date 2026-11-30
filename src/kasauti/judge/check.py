@@ -24,6 +24,7 @@ from kasauti.clients.errors import ModelClientError
 from kasauti.judge import prompt
 from kasauti.judge.family import model_family
 from kasauti.judge.rubric import Rubric
+from kasauti.judge.rubric import rubric_hash as hash_rubric
 from kasauti.models import Case, CaseOutput, CheckResult, CheckSpec
 from kasauti.protocols import ModelClient
 from kasauti.util import MISSING, canonical_json, get_path
@@ -47,7 +48,8 @@ def _new_token() -> str:
     return secrets.token_hex(16)
 
 
-def _as_text(value: Any) -> str:
+def as_judged_text(value: Any) -> str:
+    """The text the judge sees for a value: a string as is, else canonical JSON."""
     return value if isinstance(value, str) else canonical_json(value)
 
 
@@ -63,7 +65,8 @@ def _strip_fence(raw: str) -> str:
     return text
 
 
-def _parse_threshold(value: Any) -> float:
+def parse_threshold(value: Any) -> float:
+    """A judge threshold in (0, 1], or ``ValueError``."""
     try:
         threshold = float(value)
     except (TypeError, ValueError):
@@ -130,10 +133,11 @@ class JudgeCheck:
         self.name = spec.check
         self.metric = spec.metric_name
         self.rubric = rubric
-        self.model = model
+        self._model = model
+        self._rubric_hash = hash_rubric(rubric)
         self._client = client
         self._token_factory = token_factory
-        self._threshold = _parse_threshold(spec.params.get("threshold", 1.0))
+        self._threshold = parse_threshold(spec.params.get("threshold", 1.0))
         if target_model is not None and model_family(model) == model_family(target_model):
             warnings.warn(
                 f"judge {model!r} and target {target_model!r} are both from the "
@@ -141,6 +145,21 @@ class JudgeCheck:
                 SameFamilyJudgeWarning,
                 stacklevel=2,
             )
+
+    @property
+    def threshold(self) -> float:
+        """Share of criteria that must pass for ``passed`` (the ``threshold`` param)."""
+        return self._threshold
+
+    @property
+    def rubric_hash(self) -> str:
+        """``kasauti.judge.rubric.rubric_hash`` of this check's rubric."""
+        return self._rubric_hash
+
+    @property
+    def model(self) -> str:
+        """The judge model id."""
+        return self._model
 
     def applies(self, case: Case) -> bool:
         return not self.spec.tags or bool(set(self.spec.tags) & set(case.tags))
@@ -151,8 +170,16 @@ class JudgeCheck:
         value = out.output if self.spec.field is None else get_path(out.output, self.spec.field)
         if value is MISSING:
             return self._result(0.0, f"field {self.spec.field!r} is absent from the output")
+        return await self.judge_value(case.input, value)
+
+    async def judge_value(self, input_value: Any, judged_value: Any) -> CheckResult:
+        """Judge a JSON value: strings as they are, anything else as canonical JSON.
+
+        ``score`` and ``calibrate`` both come through here, so a calibration measures
+        exactly the judging path it later gates.
+        """
         try:
-            input_text, judged = _as_text(case.input), _as_text(value)
+            input_text, judged = as_judged_text(input_value), as_judged_text(judged_value)
         except (TypeError, ValueError):
             return self._error("the output or input is not JSON-serialisable")
         return await self.judge_text(input_text, judged)

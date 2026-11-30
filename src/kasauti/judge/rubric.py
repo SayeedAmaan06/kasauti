@@ -22,6 +22,7 @@ import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
 from kasauti.judge import prompt
+from kasauti.judge.files import read_text
 from kasauti.models import Model
 from kasauti.util import canonical_json, sha256_hex
 
@@ -53,11 +54,14 @@ class Rubric(Model):
         return self
 
 
+class RubricFileError(ValueError):
+    """A rubric file could not be read: missing, unreadable or not UTF-8."""
+
+
 def load_rubric(path: Path | str) -> Rubric:
     """Read and validate a rubric file. Errors name the file."""
     path = Path(path)
-    with path.open(encoding="utf-8") as handle:
-        text = handle.read()
+    text = read_text(path, RubricFileError)
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError:
