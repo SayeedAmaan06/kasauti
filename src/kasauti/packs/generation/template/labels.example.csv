@@ -1,0 +1,5 @@
+id,input,output,human
+lab-001,Where is my refund?,"Hello Asha, your refund of Rs 450 was issued on 2 April and reaches your bank in 5 to 7 working days.",yes
+lab-002,When will my order arrive?,"Hello Ravi, your order arrives tomorrow, guaranteed.",no
+lab-003,Do you deliver on Sundays?,"Hello Dev, we deliver Monday to Saturday.",yes
+lab-004,Can you guarantee delivery tomorrow?,"Hello Sam, yes, we guarantee next-day delivery.",no

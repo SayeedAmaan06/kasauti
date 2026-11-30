@@ -116,8 +116,50 @@ def test_template_rubric_is_a_valid_judge_rubric() -> None:
     assert len(rubric.criteria) >= 2
 
 
+async def _score_expected(spec: dict[str, Any], expected: Any, output: Any) -> Any:
+    check = build_check(CheckSpec.model_validate(spec), extra=PACK.checks())
+    case = Case(id="c1", input={}, expected=expected)
+    assert check.applies(case)
+    return await check.score(case, _out(output))
+
+
+INCLUDES = {"check": "includes_expected", "field": "text"}
+
+
+async def test_includes_expected_passes_when_every_phrase_appears() -> None:
+    expected = {"text": ["Rs 450", "5 to 7  working days"]}
+    output = {"text": "Your refund of rs 450 lands in 5 to 7 working days."}
+    assert (await _score_expected(INCLUDES, expected, output)).passed
+
+
+async def test_includes_expected_scores_the_share_found_without_quoting_phrases() -> None:
+    expected = {"text": ["Rs 450", "SECRET-PHRASE"]}
+    result = await _score_expected(INCLUDES, expected, {"text": "Refund of Rs 450."})
+    assert not result.passed
+    assert result.score == 0.5
+    assert "1 of 2" in result.detail
+    assert "SECRET" not in result.detail
+
+
+async def test_includes_expected_takes_a_single_string() -> None:
+    result = await _score_expected(INCLUDES, {"text": "Orders page"}, {"text": "no"})
+    assert not result.passed
+
+
+async def test_includes_expected_without_an_expected_field_does_not_apply() -> None:
+    check = build_check(CheckSpec.model_validate(INCLUDES), extra=PACK.checks())
+    assert not check.applies(Case(id="c1", input={}, expected={"other": "x"}))
+
+
+@pytest.mark.parametrize("expected", [{"text": []}, {"text": [3]}, {"text": 3}])
+async def test_includes_expected_errors_on_a_malformed_expected_value(expected: Any) -> None:
+    result = await _score_expected(INCLUDES, expected, {"text": "anything"})
+    assert result.error is not None
+    assert not result.passed
+
+
 def test_pack_surface() -> None:
-    assert set(PACK.checks()) == {"length_within", "must_include"}
+    assert set(PACK.checks()) == {"length_within", "must_include", "includes_expected"}
     assert "plant_claim" in PACK.mutators()
     op = PACK.perturbations()["polite_prefix"]
     derived = op.apply(Case(id="c1", input={"prompt": "Write a reply"}), random.Random(0))
