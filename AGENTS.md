@@ -1,0 +1,127 @@
+# Rules for agents building Kasauti
+
+Read this file, then your brief in `docs/superpowers/plans/2026-11-30-kasauti-v0.1.md`
+(the row with your agent id), then `src/kasauti/models.py` and `src/kasauti/protocols.py`.
+Where this file and the plan disagree, this file wins: it is the newer decision.
+
+## Working rules
+
+- **One writer per file.** You write only the paths listed for your id below, plus
+  `tests/<your area>/`. Never edit `pyproject.toml`, `AGENTS.md`, `models.py`,
+  `protocols.py`, `util.py`, anything in `fixtures/`, or any `__init__.py`. Every
+  `__init__.py` stays empty: import from the module that defines the name.
+- **Contract changes go through the lead.** If you need a new field, dependency or
+  shared helper, carry on with a private shim in your own files and put a line starting
+  `CONTRACT-REQUEST:` in your final report.
+- **Test first.** Write the failing test, watch it fail, then write the code.
+- **Done means all of this passes in your worktree:**
+  `uv sync`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`,
+  `uv run pytest tests/<your area>` and `uv run pytest tests/contracts`.
+  Coverage of your own modules is 80% or higher (`--cov=kasauti.<module>`).
+- **Commit on your worktree's branch**, one conventional commit (`feat: ...`). Do not
+  push, do not merge, do not switch branches, do not touch other worktrees.
+- **Final report:** branch name (`git branch --show-current`), commit sha, files written,
+  number of tests, each plan test and where it lives, any `CONTRACT-REQUEST`, and anything
+  you could not finish or verify. Say plainly what failed.
+
+## Code rules
+
+- Python 3.11+, fully typed, `mypy --strict` clean. No `Any` where a real type is known.
+- Five runtime dependencies: pydantic, PyYAML, jsonschema, typer, httpx. No numpy, no scipy.
+  Pillow only inside `kasauti[image]` code paths, imported lazily.
+- Models are frozen. Never mutate: build a copy with `model_copy(update=...)`.
+- Functions under 50 lines, files under 400 lines (800 is the hard ceiling), nesting under 4.
+- No network in unit tests: use `httpx.MockTransport` or a fake `ModelClient`.
+- Every random choice takes a seed or a `random.Random`. Same seed, same result.
+- No secret, case input or model output in logs or exception text. Use
+  `logging.getLogger("kasauti.<module>")`; never `print` outside the CLI.
+- Money is integer paise or `Decimal`, never compared as floats.
+- The dev machine is Windows and CI runs Windows, macOS and Linux. Open every file with
+  `encoding="utf-8"`, write with `newline="\n"`, build paths with `pathlib`, and start
+  child processes with `sys.executable` in tests.
+- Handle errors explicitly. Never swallow one silently.
+
+## Module map: who owns what, and the import path others use
+
+| Id | Owns | Public names |
+| --- | --- | --- |
+| lead | `models.py` `protocols.py` `util.py` `fixtures/` `pyproject.toml` | the contracts |
+| W0b | `scripts/` `schemas/` `docs/public-api.md` `docs/decisions/` `SECURITY.md` `otel.py` `.github/` (except `gate.yml`, `release.yml`) | `kasauti.otel.to_otel(event) -> dict[str, Any]` |
+| A1 | `config.py` `loader.py` | `kasauti.config.load_config`, `kasauti.loader.{load_cases, cases_hash, fingerprint}` |
+| A2 | `targets/` `runner.py` `cache.py` | `kasauti.targets.factory.make_target`, `kasauti.runner.run_suite`, `kasauti.cache.{Cache, cache_key}` |
+| A3 | `checks/` | `kasauti.checks.registry.{build_check, CHECKS}`, `kasauti.checks.scoring.score_outputs`, `kasauti.checks.text.normalize_text`, `kasauti.checks.items.assign` |
+| A4 | `clients/` `judge/` | `kasauti.clients.openai_compat.OpenAICompatClient`, `kasauti.judge.rubric.{Rubric, load_rubric, rubric_hash}`, `kasauti.judge.check.JudgeCheck`, `kasauti.judge.calibration.{calibrate, corrected, judge_can_block}` |
+| A5 | `stats/` | `kasauti.stats.intervals.wilson`, `kasauti.stats.paired.{Paired, paired_binary, paired_graded}`, `kasauti.stats.power.detectable_drop`, `kasauti.stats.reliability.pass_k`, `kasauti.stats.multiple.holm_reject` |
+| A6 | `compare.py` `gate.py` | `kasauti.compare.compare`, `kasauti.gate.decide` |
+| A7 | `report/` `github.py` | `kasauti.report.markdown.render_markdown`, `kasauti.report.json_report.render_json`, `kasauti.github.{upsert_comment, write_step_summary}` |
+| A8 | `perturb/` | `kasauti.perturb.generate.generate`, `kasauti.perturb.invariance.score_invariance`, `kasauti.perturb.operators.OPERATORS` |
+| B1 | `cli.py` `pipeline.py` `tests/e2e/` | `kasauti.cli.app`, `kasauti.pipeline.{run_once, run_ci}` |
+| B2 | `audit/` | `kasauti.audit.runner.audit`, `kasauti.audit.mutators.MUTATORS`, `kasauti.audit.null_targets.NULL_TARGETS` |
+| B3 | `action.yml` `.github/workflows/{gate,release,selftest}.yml` | the Action |
+| B4 | `packs/` | `kasauti.packs.registry.{load_packs, get_pack}`, `kasauti.packs.<name>.pack.PACK` |
+| B5 | `sim/` | `python -m sim.study` |
+
+Signatures are in your plan row. Additions the plan does not list:
+
+- `score_outputs(cases: list[Case], outputs: list[CaseOutput], checks: list[Check]) -> list[CaseScore]` (async, A3).
+- `holm_reject(p_values: list[float], alpha: float = 0.05) -> list[bool]` (A5): Holm step-down;
+  element `i` is True when hypothesis `i` is rejected.
+- `Cache(root: Path)` with `get(key) -> CaseOutput | None` and `put(key, out) -> None` (A2).
+  Files live under `.kasauti/cache/`.
+- `Calibration` is defined in `models.py`, not in `judge/`.
+- `render_json(cmp, verdict, manifests) -> str` (A7).
+
+## Shared conventions
+
+**Paths.** Every relative path in `kasauti.yaml` is relative to the directory holding it.
+
+**Target I/O.** A `command` target gets the case `input` as JSON on stdin and prints one JSON
+value on stdout. `http` POSTs the input as JSON and reads a JSON body. `python` calls
+`module:function(input)`, sync or async. `openai` reads `input["prompt"]` or
+`input["messages"]` and returns `{"text": ...}` with one `llm_call` trace event.
+An object output may carry a reserved key `_kasauti` holding `{"trace": [...], "cost_usd": 0.0}`;
+the runner moves it into `CaseOutput.trace` and `CaseOutput.cost_usd` and removes it from `output`.
+
+**Errors.** `Target.call` never raises. A failure is `CaseOutput.error` with `output=None`.
+An errored output is not scored: its `CaseScore.results` is `[]`. A check that itself
+breaks (judge outage, bad rubric) returns `CheckResult.error` with `passed=False`.
+
+**Which checks run on a case.** `Check.applies(case)` is False when the check has `tags`
+and the case carries none of them, or when the check compares against `case.expected`
+and its `field` is absent there. Non-applicable checks produce no `CheckResult`.
+
+**Field paths.** `field` is a dotted path read with `kasauti.util.get_path`.
+A field absent from the output scores 0 with a detail line.
+
+**Derived cases.** A perturbed case has id `<source id>~<operator>` and `derived_from` set.
+
+**Metric aggregation** (A6, A7, B2 and B5 must agree on this):
+
+1. Only `quality`-tier scores feed metrics. Safety-tier results are never averaged.
+2. Drop results with `error` set and outputs with `error` set.
+3. Per case and metric: the mean of `score` over that metric's results, over all trials.
+4. Cases sharing a `cluster` are averaged into one unit; a case with no cluster is its own unit.
+5. A metric is `binary` when every unit value on both sides is exactly 0.0 or 1.0, and
+   `graded` otherwise. Binary uses `paired_binary`; graded uses `paired_graded`.
+6. Comparison runs over units present in both runs. Case ids only in head are `added`,
+   only in base are `removed`.
+7. `delta` is head minus base. `p_worse` is the probability that head is worse: lower for
+   ordinary metrics, higher for `cost_usd` and `latency_ms` (see `models.LOWER_IS_BETTER`).
+8. `cost_usd` and `latency_ms` are derived from the outputs (per-case mean over trials) and
+   are always `graded`.
+9. `pass_k` is the share of head cases whose every trial passed every result of the metric.
+   It is `None` when `trials` is 1.
+
+**Safety.** Any `safety`-tier `CheckResult` with `passed=False` in the head run, on any
+trial, is a safety failure, listed as `<case id>: <check> (trial <n>)`.
+
+**Error rate.** Outputs with `error`, plus case-trials with any `CheckResult.error`, over
+all outputs. `Comparison.error_rate` is the larger of the base and head rates.
+
+**Gate order.** `error`, then `fail`, then `warn`, then `pass`: the first rule that matches
+wins. The drop rule uses the Holm step-down over all gated quality metrics, with
+`p = 1 - p_worse` and `alpha = 1 - gate.p_threshold`. Safety, `min`, `max` and the error
+rule are outside the step-down. A judge-scored metric whose judge cannot block is capped
+at `warn`.
+
+**Exit codes.** 0 pass or warn, 1 fail, 2 error (`models.EXIT_*`).

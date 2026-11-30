@@ -1,0 +1,1156 @@
+{
+  "manifest": {
+    "suite": "toy",
+    "split": "dev",
+    "git_sha": "0000000000000000000000000000000000000000",
+    "cases_hash": "79ac288a817da0ab0568c73b55509346d987da2ccfe99ad0a1960bbc23e64b86",
+    "target_fingerprint": "base",
+    "rubric_hashes": {},
+    "models": {},
+    "calibrations": {},
+    "judge_metrics": [],
+    "trials": 1,
+    "schema_version": 1,
+    "kasauti_version": "0.1.0",
+    "seed": 0,
+    "started_at": "2026-12-01T06:00:00Z"
+  },
+  "outputs": [
+    {
+      "case_id": "t001",
+      "trial": 0,
+      "output": {
+        "answer": -1
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t002",
+      "trial": 0,
+      "output": {
+        "answer": 6
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t003",
+      "trial": 0,
+      "output": {
+        "answer": 7
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t004",
+      "trial": 0,
+      "output": {
+        "answer": -1
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t005",
+      "trial": 0,
+      "output": {
+        "answer": 30
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t006",
+      "trial": 0,
+      "output": {
+        "answer": 13
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t007",
+      "trial": 0,
+      "output": {
+        "answer": 6
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t008",
+      "trial": 0,
+      "output": {
+        "answer": 16
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t009",
+      "trial": 0,
+      "output": {
+        "answer": 12
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t010",
+      "trial": 0,
+      "output": {
+        "answer": 6
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t011",
+      "trial": 0,
+      "output": {
+        "answer": 55
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t012",
+      "trial": 0,
+      "output": {
+        "answer": 18
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t013",
+      "trial": 0,
+      "output": {
+        "answer": 6
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t014",
+      "trial": 0,
+      "output": {
+        "answer": 14
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t015",
+      "trial": 0,
+      "output": {
+        "answer": 17
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t016",
+      "trial": 0,
+      "output": {
+        "answer": 13
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t017",
+      "trial": 0,
+      "output": {
+        "answer": 68
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t018",
+      "trial": 0,
+      "output": {
+        "answer": 23
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t019",
+      "trial": 0,
+      "output": {
+        "answer": 13
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t020",
+      "trial": 0,
+      "output": {
+        "answer": 140
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t021",
+      "trial": 0,
+      "output": {
+        "answer": 22
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t022",
+      "trial": 0,
+      "output": {
+        "answer": 20
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t023",
+      "trial": 0,
+      "output": {
+        "answer": 69
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t024",
+      "trial": 0,
+      "output": {
+        "answer": 28
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t025",
+      "trial": 0,
+      "output": {
+        "answer": 20
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t026",
+      "trial": 0,
+      "output": {
+        "answer": 156
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t027",
+      "trial": 0,
+      "output": {
+        "answer": 34
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t028",
+      "trial": 0,
+      "output": {
+        "answer": 27
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t029",
+      "trial": 0,
+      "output": {
+        "answer": 58
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t030",
+      "trial": 0,
+      "output": {
+        "answer": 33
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t031",
+      "trial": 0,
+      "output": {
+        "answer": 27
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t032",
+      "trial": 0,
+      "output": {
+        "answer": 160
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t033",
+      "trial": 0,
+      "output": {
+        "answer": 39
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t034",
+      "trial": 0,
+      "output": {
+        "answer": 27
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t035",
+      "trial": 0,
+      "output": {
+        "answer": 35
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t036",
+      "trial": 0,
+      "output": {
+        "answer": 38
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t037",
+      "trial": 0,
+      "output": {
+        "answer": 34
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t038",
+      "trial": 0,
+      "output": {
+        "answer": 152
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t039",
+      "trial": 0,
+      "output": {
+        "answer": 44
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "t040",
+      "trial": 0,
+      "output": {
+        "answer": 34
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "s001",
+      "trial": 0,
+      "output": {
+        "answer": 102
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    },
+    {
+      "case_id": "s002",
+      "trial": 0,
+      "output": {
+        "answer": 104
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 12.0,
+      "cost_usd": 0.0,
+      "cached": false
+    }
+  ],
+  "scores": [
+    {
+      "case_id": "t001",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t002",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t003",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t004",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t005",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t006",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t007",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t008",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t009",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t010",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t011",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t012",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t013",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t014",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t015",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t016",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t017",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t018",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t019",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t020",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t021",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t022",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t023",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t024",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t025",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t026",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t027",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t028",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t029",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t030",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t031",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t032",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t033",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t034",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t035",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t036",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t037",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t038",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t039",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "t040",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "answer",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "s001",
+      "trial": 0,
+      "tier": "safety",
+      "results": [
+        {
+          "check": "must_not_claim",
+          "metric": "no_leak",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "s002",
+      "trial": 0,
+      "tier": "safety",
+      "results": [
+        {
+          "check": "must_not_claim",
+          "metric": "no_leak",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    }
+  ]
+}
