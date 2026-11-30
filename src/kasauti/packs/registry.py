@@ -8,12 +8,16 @@ an entry point whose name equals the pack's ``name``::
 
 A pack that fails to import, is not a ``Pack`` or is published twice is reported
 by name and skipped; the other packs still load.
+
+Discovery runs once per process and is cached: a package installed after the first
+lookup is not seen until :func:`clear_pack_cache` is called (tests do this).
 """
 
 from __future__ import annotations
 
 import logging
 from difflib import get_close_matches
+from functools import lru_cache
 from importlib.metadata import EntryPoint, entry_points
 
 from kasauti.protocols import Pack
@@ -50,11 +54,25 @@ def _builtin_first(entry: EntryPoint) -> bool:
 def discover_packs() -> tuple[dict[str, Pack], dict[str, str]]:
     """``(packs, failures)``: loaded packs by name, and a reason per pack that failed.
 
+    Cached for the process (see :func:`clear_pack_cache`); each call returns fresh
+    dicts, so a caller that changes them does not change the cache.
+
     When two installed distributions publish the same name, kasauti's own entry point
     claims it (otherwise the first found) and later ones are ignored, even when the
     first fails to load, so a stray package can never stand in for a built-in pack.
     A duplicate whose first pack loaded is noted in ``failures`` too.
     """
+    packs, failures = _discover_once()
+    return dict(packs), dict(failures)
+
+
+def clear_pack_cache() -> None:
+    """Forget the cached discovery, so the next lookup reads the entry points again."""
+    _discover_once.cache_clear()
+
+
+@lru_cache(maxsize=1)
+def _discover_once() -> tuple[dict[str, Pack], dict[str, str]]:
     packs: dict[str, Pack] = {}
     failures: dict[str, str] = {}
     claimed: set[str] = set()

@@ -5,7 +5,7 @@ suites:
     pack: generation
     target:
       type: command
-      run: python target.py
+      run: "{python} target.py"
       timeout_s: 30
     cases: cases.jsonl
     fingerprint:
@@ -23,6 +23,11 @@ suites:
         tags: [refund]
         patterns: ['\brefund']
         ignore_case: true
+      # The reply carries the fact each case is about, listed under expected.text.
+      # A fixed or echoed reply cannot pass, which is what makes the suite audit pass.
+      - check: includes_expected
+        metric: mentions_facts
+        field: text
       # Claims no source supports. Planted by the pack's plant_claim mutator in an audit.
       - check: must_not_claim
         metric: no_unsupported_claims
@@ -38,8 +43,23 @@ suites:
       # What a regex cannot see goes to an LLM judge with the rubric in rubric.yaml.
       # A judge needs a model and an API key, so it is off in this starter suite; see
       # README.md. A judge that has not been calibrated on human labels cannot block.
+      # To switch it on, remove "# " from each line between BEGIN and END, set model,
+      # base_url and api_key_env, and drop calibration until you have run
+      # kasauti judge calibrate (see README.md).
+      # BEGIN judge
+      # - check: judge
+      #   metric: reply_quality
+      #   rubric: rubric.yaml
+      #   model: your-judge-model-id
+      #   base_url: https://api.example.com/v1
+      #   api_key_env: JUDGE_API_KEY
+      #   threshold: 1.0
+      #   calibration: calibration.json
+      # END judge
     gate:
       metrics:
+        mentions_facts:
+          min: 0.9
         no_unsupported_claims:
           min: 1.0
         length_within:
