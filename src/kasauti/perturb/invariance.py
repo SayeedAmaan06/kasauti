@@ -23,6 +23,14 @@ METRIC = "invariance"
 def score_invariance(
     cases: list[Case], outputs: list[CaseOutput], fields: list[str]
 ) -> list[CaseScore]:
+    """One invariance ``CaseScore`` per derived case and trial, in case then trial order.
+
+    Derived trial ``t`` is compared with source trial ``t``. At temperature above 0 the
+    source and its variant can differ between two runs of the same input, so the result
+    includes that run-to-run noise as well as the effect of the perturbation; read it
+    beside the ``consistency`` of the source cases. Use :func:`merge_invariance` to fold
+    these results into the check scores, one score per output.
+    """
     if not fields:
         raise ValueError("score_invariance needs at least one output field to compare")
     by_case: dict[str, list[CaseOutput]] = {}
@@ -42,6 +50,33 @@ def score_invariance(
                 CaseScore(case_id=case.id, trial=out.trial, tier=case.tier, results=results)
             )
     return scores
+
+
+def merge_invariance(scores: list[CaseScore], invariance: list[CaseScore]) -> list[CaseScore]:
+    """``scores`` with each invariance result appended to its case-and-trial score.
+
+    Scores keep their order; a changed score is a new frozen copy and an untouched one
+    is returned as it is. An invariance score with no matching case and trial (its
+    output had no check score) is kept, appended at the end in its own order. Two
+    invariance scores for one case and trial are an error.
+    """
+    extra: dict[tuple[str, int], CaseScore] = {}
+    for score in invariance:
+        key = (score.case_id, score.trial)
+        if key in extra:
+            raise ValueError(
+                f"two invariance scores for case {score.case_id!r} trial {score.trial}"
+            )
+        extra[key] = score
+    merged: list[CaseScore] = []
+    for score in scores:
+        found = extra.pop((score.case_id, score.trial), None)
+        if found is None:
+            merged.append(score)
+        else:
+            results = [*score.results, *found.results]
+            merged.append(score.model_copy(update={"results": results}))
+    return [*merged, *extra.values()]
 
 
 def _result(

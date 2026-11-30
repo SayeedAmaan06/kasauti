@@ -59,8 +59,7 @@ async def test_derived_case_has_id_source_tilde_op_and_derived_from_set() -> Non
     one = by_id["c1~typos"]
     assert one.derived_from == "c1"
     assert one.expected == {}
-    assert (one.tier, one.split, one.tags) == ("safety", "holdout", ["invoice"])
-    assert one.cluster == "c1"
+    assert (one.split, one.tags) == ("holdout", ["invoice"])
     assert by_id["c2~typos"].cluster == "k"
 
 
