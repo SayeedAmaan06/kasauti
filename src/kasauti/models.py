@@ -254,7 +254,8 @@ class TargetSpec(Model):
     # Header values may reference allowed variables as ${NAME}.
     headers: dict[str, str] = Field(default_factory=dict)
     timeout_s: float = 60
-    retries: int = 1
+    # Two retries by default: one flaky model call must not turn a run into an error.
+    retries: int = 2
     concurrency: int = 4
 
     @model_validator(mode="after")
@@ -325,6 +326,10 @@ class MetricGate(Model):
     max_drop: float | None = None
     max: float | None = None
     max_rise: float | None = None
+    # Reliability floors, used when the suite runs more than one trial: the share of
+    # cases passing every trial, and the share whose trials all agree.
+    min_pass_k: float | None = None
+    min_consistency: float | None = None
 
 
 class GateSpec(Model):

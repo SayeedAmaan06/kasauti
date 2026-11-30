@@ -90,6 +90,8 @@ check entry, where they become `params`.
 | `max_drop` | float | Largest tolerated fall, head minus base |
 | `max` | float | Ceiling on the head level (`cost_usd`, `latency_ms`) |
 | `max_rise` | float | Largest tolerated rise (`cost_usd`, `latency_ms`) |
+| `min_pass_k` | float | Floor on pass^k, the share of cases passing every trial. Needs `trials` above 1 |
+| `min_consistency` | float | Floor on the share of cases whose trials all agree. Needs `trials` above 1 |
 
 ## File formats
 
