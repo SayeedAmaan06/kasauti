@@ -71,9 +71,125 @@ def test_metric_row_shows_change_interval_p_worse_and_detectable_drop(fail_story
     assert "0.075" in row
 
 
-def test_missing_detectable_drop_says_so(fail_story) -> None:
-    row = next(line for line in _render(fail_story).splitlines() if "latency" in line)
+def _row_for(body: str, metric: str) -> str:
+    return next(line for line in body.splitlines() if line.startswith(f"| {metric}"))
+
+
+def _delta(**update: object) -> MetricDelta:
+    fields: dict[str, object] = {
+        "metric": "tone",
+        "kind": "graded",
+        "base": 0.7,
+        "head": 0.6,
+        "delta": -0.1,
+        "low": -0.3,
+        "high": 0.1,
+        "p_worse": 0.8,
+        "n": 30,
+    }
+    fields.update(update)
+    return MetricDelta.model_validate(fields)
+
+
+def _body(pass_story, *deltas: MetricDelta, verdict: Verdict | None = None) -> str:
+    verdict = verdict or Verdict(status="pass", reasons=[], exit_code=0)
+    return render_markdown(Comparison(deltas=list(deltas)), verdict, pass_story.manifests)
+
+
+def test_no_detectable_drop_names_the_blind_spot(fail_story) -> None:
+    row = _row_for(_render(fail_story), "latency")
+    assert "none: suite too small" in row
+    assert "n/a" not in row
+
+
+def test_skipped_comparison_shows_detectable_drop_as_not_available(pass_story) -> None:
+    row = _row_for(_body(pass_story, _delta(skipped_reason="too few")), "tone")
+    assert "none: suite too small" not in row
     assert "n/a" in row
+
+
+def test_unbounded_interval_side_says_unbounded(pass_story) -> None:
+    row = _row_for(_body(pass_story, _delta(low=None, high=None)), "tone")
+    assert "[unbounded, unbounded]" in row
+
+
+def test_tiny_costs_keep_their_digits_and_units(pass_story) -> None:
+    cost = _delta(
+        metric="cost_usd",
+        base=0.0001,
+        head=0.00012,
+        delta=0.00002,
+        low=0.00001,
+        high=0.00003,
+        detectable_drop=0.00005,
+    )
+    latency = _delta(
+        metric="latency_ms", base=812.0, head=640.5, delta=-171.5, low=-200.0, high=-150.0
+    )
+    body = _body(pass_story, cost, latency)
+    row = _row_for(body, "cost\\_usd")
+    # The dollar sign is escaped, so GitHub cannot read two cells as inline math.
+    assert "| \\$0.000100 | \\$0.000120 | +\\$0.0000200 |" in row
+    assert "[\\$0.0000100, \\$0.0000300]" in row
+    assert "\\$0.0000500" in row
+    assert row.count("$") == row.count("\\$")
+    assert "0.000 " not in row
+    assert "| 812.0 ms | 640.5 ms | -171.5 ms |" in _row_for(body, "latency\\_ms")
+
+
+def test_pass_k_and_consistency_columns_appear_when_present(pass_story) -> None:
+    body = _body(pass_story, _delta(pass_k=0.5, consistency=0.75), _delta(metric="other"))
+    header = next(line for line in body.splitlines() if line.startswith("| Metric |"))
+    assert "pass^k" in header
+    assert "Consistency" in header
+    assert "| 50.0% | 75.0% |" in _row_for(body, "tone")
+    assert _row_for(body, "other").endswith("| n/a | n/a |")
+
+
+def test_columns_absent_without_pass_k_or_consistency(fail_story) -> None:
+    body = _render(fail_story)
+    assert "pass^k" not in body
+    assert "Consistency" not in body
+
+
+def test_graded_interval_is_marked_approximate_with_a_footnote(pass_story) -> None:
+    body = _body(pass_story, _delta(), _delta(metric="answer", kind="binary"))
+    assert "†" in _row_for(body, "tone")
+    assert "†" not in _row_for(body, "answer")
+    footnote = next(line for line in body.splitlines() if line.startswith("† "))
+    assert "sign-flip" in footnote
+    assert "t interval" in footnote
+
+
+def test_no_footnote_when_every_metric_is_binary(pass_story) -> None:
+    assert "†" not in _body(pass_story, _delta(metric="answer", kind="binary"))
+
+
+def test_p_worse_is_explained_under_the_table(fail_story) -> None:
+    lines = _render(fail_story).splitlines()
+    note = next(line for line in lines if line.startswith("P(worse) is"))
+    assert "not the probability" in note
+    assert "max_drop" in note
+    assert "p_threshold" in note
+    assert lines.index(note) > max(i for i, line in enumerate(lines) if line.startswith("|"))
+
+
+def test_reason_and_safety_flood_cannot_push_out_the_table(fail_story) -> None:
+    flood = [f"reason-{i:05d} " + "&" * 150 for i in range(5000)]
+    cmp = fail_story.cmp.model_copy(update={"safety_failures": flood})
+    verdict = Verdict(status="fail", reasons=flood, exit_code=1)
+    body = render_markdown(cmp, verdict, fail_story.manifests)
+    assert len(body) < GITHUB_BODY_LIMIT
+    assert "| answer | binary |" in body
+    assert "| latency\\_ms | graded † |" in body
+    assert "reason-00000" in body
+    assert "cut to fit GitHub's size limit" in body
+
+
+def test_marker_differs_for_suites_that_share_a_token() -> None:
+    assert marker_for("a b") != marker_for("a_b")
+    assert marker_for("a b") == marker_for("a b")
+    assert "suite=a_b-" in marker_for("a b")
 
 
 def test_flipped_cases_and_notes_are_listed(error_story) -> None:
@@ -102,6 +218,7 @@ def test_added_removed_skipped_and_pass_k(pass_story) -> None:
     verdict = Verdict(status="warn", reasons=["tone: weak evidence"], exit_code=0)
     body = render_markdown(cmp, verdict, pass_story.manifests)
     assert "pass^k" in body
+    assert "Consistency" not in body
     assert "(corrected)" in body
     assert "only 12 shared cases" in body
     assert "- new1" in body

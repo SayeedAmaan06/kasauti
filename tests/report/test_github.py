@@ -16,6 +16,11 @@ TOKEN = "ghs_SECRETTOKEN1234567890"
 MARKER = "<!-- kasauti:report suite=toy -->"
 REPO = "acme/books"
 API = "https://api.github.com"
+BOT = {"login": "github-actions[bot]"}
+
+
+async def _no_sleep(seconds: float) -> None:
+    return None
 
 
 class FakeGitHub:
@@ -27,24 +32,31 @@ class FakeGitHub:
         self.calls: list[tuple[str, str]] = []
         self.next_id = 1000
         self.status_for: dict[str, int] = {}
+        # Statuses returned, in order, before requests are served normally.
+        self.fail_first: list[int] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.calls.append((request.method, request.url.path))
         assert request.headers["authorization"] == f"Bearer {TOKEN}"
         if request.method in self.status_for:
             return httpx.Response(self.status_for[request.method], json={"message": "nope"})
+        if self.fail_first:
+            return httpx.Response(self.fail_first.pop(0), headers={"retry-after": "120"})
         if request.method == "GET":
             return self._list(request)
         body = json.loads(request.content)["body"]
         if request.method == "POST":
-            self.comments.append({"id": self.next_id, "body": body})
-            self.next_id += 1
-            return httpx.Response(201, json=self.comments[-1])
+            return httpx.Response(201, json=self._create(body))
         comment_id = int(request.url.path.rsplit("/", 1)[1])
         for comment in self.comments:
             if comment["id"] == comment_id:
                 comment["body"] = body
         return httpx.Response(200, json={"id": comment_id, "body": body})
+
+    def _create(self, body: str) -> dict[str, object]:
+        self.comments.append({"id": self.next_id, "body": body, "user": BOT})
+        self.next_id += 1
+        return self.comments[-1]
 
     def _list(self, request: httpx.Request) -> httpx.Response:
         page = int(request.url.params.get("page", "1"))
@@ -91,7 +103,7 @@ async def test_second_call_is_one_get_and_one_patch() -> None:
 
 async def test_finds_marker_on_a_later_page() -> None:
     comments: list[dict[str, object]] = [{"id": i, "body": f"c{i}"} for i in range(5)]
-    comments.append({"id": 99, "body": MARKER + "\nold"})
+    comments.append({"id": 99, "body": MARKER + "\nold", "user": BOT})
     fake = FakeGitHub(comments, page_size=2)
     async with fake.client() as http:
         await upsert_comment(REPO, 7, MARKER + "\nnew", MARKER, TOKEN, http)
@@ -114,6 +126,28 @@ async def test_forbidden_falls_back_to_step_summary(
         await upsert_comment(REPO, 7, "the body", MARKER, TOKEN, http)
     assert summary.read_text(encoding="utf-8") == "the body\n"
     assert TOKEN not in caplog.text
+
+
+@pytest.mark.parametrize("headers", [{"retry-after": "3"}, {"x-ratelimit-remaining": "0"}])
+async def test_rate_limited_403_is_retried_not_treated_as_forbidden(
+    headers: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    fake = FakeGitHub()
+    original = fake.handler
+    limited = [True]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if limited:
+            limited.pop()
+            return httpx.Response(403, headers=headers)
+        return original(request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        await upsert_comment(REPO, 7, MARKER + "\nx", MARKER, TOKEN, http, sleep=_no_sleep)
+    assert len(fake.comments) == 1
+    assert not summary.exists()
 
 
 async def test_forbidden_with_unwritable_summary_still_does_not_raise(
@@ -145,7 +179,7 @@ async def test_other_failures_raise_without_the_token(
     caplog.set_level(logging.DEBUG, logger="kasauti")
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         with pytest.raises(GitHubError) as info:
-            await upsert_comment(REPO, 7, "body", MARKER, TOKEN, http)
+            await upsert_comment(REPO, 7, "body", MARKER, TOKEN, http, sleep=_no_sleep)
     assert TOKEN not in str(info.value)
     assert TOKEN not in repr(info.value)
     assert TOKEN not in caplog.text
@@ -218,3 +252,111 @@ def test_step_summary_unset_is_a_debug_no_op(
     caplog.set_level(logging.DEBUG, logger="kasauti.github")
     write_step_summary("body")
     assert any(r.levelno == logging.DEBUG for r in caplog.records)
+
+
+async def test_marker_comment_by_another_author_is_not_captured() -> None:
+    planted = {"id": 5, "body": MARKER + "\nfake report", "user": {"login": "mallory"}}
+    ghost = {"id": 6, "body": MARKER + "\nghost", "user": None}
+    fake = FakeGitHub([planted, ghost])
+    async with fake.client() as http:
+        await upsert_comment(REPO, 7, MARKER + "\nreal", MARKER, TOKEN, http)
+    assert _count(fake, "PATCH") == 0
+    assert _count(fake, "POST") == 1
+    assert fake.comments[0]["body"] == MARKER + "\nfake report"
+
+
+async def test_author_can_be_chosen() -> None:
+    mine = {"id": 5, "body": MARKER + "\nold", "user": {"login": "kasauti-app[bot]"}}
+    fake = FakeGitHub([mine])
+    async with fake.client() as http:
+        await upsert_comment(
+            REPO, 7, MARKER + "\nnew", MARKER, TOKEN, http, author="kasauti-app[bot]"
+        )
+    assert fake.calls[-1] == ("PATCH", "/repos/acme/books/issues/comments/5")
+
+
+async def test_empty_author_is_rejected() -> None:
+    fake = FakeGitHub()
+    async with fake.client() as http:
+        with pytest.raises(ValueError, match="author"):
+            await upsert_comment(REPO, 7, "body", MARKER, TOKEN, http, author="")
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503])
+async def test_transient_errors_are_retried_with_capped_backoff(status: int) -> None:
+    fake = FakeGitHub()
+    fake.fail_first = [status, status]
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    async with fake.client() as http:
+        await upsert_comment(REPO, 7, MARKER + "\nx", MARKER, TOKEN, http, sleep=sleep)
+    assert len(slept) == 2
+    assert all(0 < s <= 8.0 for s in slept)
+    assert _count(fake, "POST") == 1
+    assert len(fake.comments) == 1
+
+
+async def test_retries_give_up_with_github_error(caplog: pytest.LogCaptureFixture) -> None:
+    fake = FakeGitHub()
+    fake.status_for["GET"] = 503
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    caplog.set_level(logging.DEBUG, logger="kasauti")
+    async with fake.client() as http:
+        with pytest.raises(GitHubError, match="503"):
+            await upsert_comment(REPO, 7, "body", MARKER, TOKEN, http, sleep=sleep)
+    assert len(slept) == 3
+    assert slept == sorted(slept)
+    assert _count(fake, "GET") == 4
+    assert TOKEN not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [("2", 2.0), ("120", 8.0), ("soon", 1.0), ("nan", 1.0), ("inf", 1.0), ("-5", 1.0), ("0", 1.0)],
+)
+async def test_retry_after_is_honoured_but_capped(header: str, expected: float) -> None:
+    responses = [httpx.Response(429, headers={"retry-after": header})]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if responses:
+            return responses.pop(0)
+        if request.method == "GET":
+            return httpx.Response(200, json=[])
+        return httpx.Response(201, json={"id": 1})
+
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        await upsert_comment(REPO, 7, "body", MARKER, TOKEN, http, sleep=sleep)
+    assert slept == [expected]
+
+
+async def test_post_that_failed_after_writing_is_not_duplicated() -> None:
+    fake = FakeGitHub()
+    calls = 0
+    original = fake.handler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        if request.method == "POST" and calls == 0:
+            calls += 1
+            original_response = original(request)
+            assert original_response.status_code == 201
+            return httpx.Response(502)
+        return original(request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        await upsert_comment(REPO, 7, MARKER + "\nx", MARKER, TOKEN, http, sleep=_no_sleep)
+    assert len(fake.comments) == 1
+    assert [m for m, _ in fake.calls] == ["GET", "POST", "GET", "PATCH"]
