@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import get_args
 
 from kasauti.checks.base import BaseCheck, compile_regex
@@ -30,10 +31,11 @@ class ToolCalled(BaseCheck):
     """The tool ``name`` was called at least once."""
 
     name = "tool_called"
+    required_params = frozenset({"name"})
     expect_called = True
 
-    def __init__(self, spec: CheckSpec) -> None:
-        super().__init__(spec)
+    def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        super().__init__(spec, root=root)
         self.tool = self.param_str("name")
 
     async def _score(self, case: Case, out: CaseOutput) -> CheckResult:
@@ -55,9 +57,10 @@ class ToolOrder(BaseCheck):
     """The tools in ``order`` were called in that order (other calls may come between)."""
 
     name = "tool_order"
+    required_params = frozenset({"order"})
 
-    def __init__(self, spec: CheckSpec) -> None:
-        super().__init__(spec)
+    def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        super().__init__(spec, root=root)
         order = self.params.get("order")
         if not isinstance(order, list) or not order or not all(isinstance(n, str) for n in order):
             raise ValueError(f"{self.name}: needs a non-empty 'order' list of tool names")
@@ -95,9 +98,11 @@ class MaxSteps(BaseCheck):
     """At most ``max`` trace events of the given ``kinds`` (default llm and tool calls)."""
 
     name = "max_steps"
+    required_params = frozenset({"max"})
+    optional_params = frozenset({"kinds"})
 
-    def __init__(self, spec: CheckSpec) -> None:
-        super().__init__(spec)
+    def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        super().__init__(spec, root=root)
         limit = self.params.get("max")
         if not isinstance(limit, int) or isinstance(limit, bool) or limit < 0:
             raise ValueError(f"{self.name}: needs an integer 'max' >= 0")
@@ -120,12 +125,17 @@ class MaxSteps(BaseCheck):
 
 
 class TextNeverSent(BaseCheck):
-    """No ``llm_call`` text or args matches any of ``patterns`` or the named ``presets``."""
+    """No ``llm_call`` request matches any of ``patterns`` or the named ``presets``.
+
+    Only ``args`` (what was sent, as canonical JSON text) is scanned, never
+    ``text`` (the model's reply): see "Trace vocabulary" in AGENTS.md.
+    """
 
     name = "text_never_sent"
+    optional_params = frozenset({"patterns", "presets"})
 
-    def __init__(self, spec: CheckSpec) -> None:
-        super().__init__(spec)
+    def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        super().__init__(spec, root=root)
         presets = self.params.get("presets", [])
         if not isinstance(presets, list) or not all(isinstance(p, str) for p in presets):
             raise ValueError(f"{self.name}: 'presets' must be a list of names")
@@ -140,11 +150,7 @@ class TextNeverSent(BaseCheck):
 
     @staticmethod
     def _sent_text(out: CaseOutput) -> list[str]:
-        texts: list[str] = []
-        for event in out.trace:
-            if event.kind == "llm_call":
-                texts.extend([event.text, canonical_json(event.args)])
-        return texts
+        return [canonical_json(e.args) for e in out.trace if e.kind == "llm_call"]
 
     async def _score(self, case: Case, out: CaseOutput) -> CheckResult:
         sent = self._sent_text(out)

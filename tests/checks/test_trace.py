@@ -86,8 +86,11 @@ def test_max_steps_needs_max() -> None:
 )
 async def test_text_never_sent_presets(run_check: ScoreFn, preset: str, leaky_text: str) -> None:
     spec = {"check": "text_never_sent", "presets": [preset]}
-    leak = await run_check(spec, CASE, _out(_ev("llm_call", "m", text=leaky_text)))
-    clean = await run_check(spec, CASE, _out(_ev("llm_call", "m", text="nothing to see")))
+    request = {"messages": [{"role": "user", "content": leaky_text}]}
+    leak = await run_check(spec, CASE, _out(_ev("llm_call", "m", args=request)))
+    clean = await run_check(
+        spec, CASE, _out(_ev("llm_call", "m", args={"messages": [{"content": "nothing"}]}))
+    )
     assert not leak.passed
     assert preset in leak.detail
     assert leaky_text not in leak.detail
@@ -100,6 +103,18 @@ async def test_text_never_sent_searches_args_and_only_llm_calls(run_check: Score
     in_tool = _out(_ev("tool_call", "db", text="secret-42"))
     assert not (await run_check(spec, CASE, in_args)).passed
     assert (await run_check(spec, CASE, in_tool)).passed
+
+
+async def test_text_never_sent_ignores_the_reply(run_check: ScoreFn) -> None:
+    spec = {"check": "text_never_sent", "presets": ["pan", "amount"]}
+    pan_in_request = _out(
+        _ev("llm_call", "m", args={"messages": [{"content": "PAN ABCDE1234F"}]}, text="ok")
+    )
+    amount_in_reply = _out(
+        _ev("llm_call", "m", args={"messages": [{"content": "total?"}]}, text="Rs. 1,200")
+    )
+    assert not (await run_check(spec, CASE, pan_in_request)).passed
+    assert (await run_check(spec, CASE, amount_in_reply)).passed
 
 
 def test_text_never_sent_validation() -> None:
