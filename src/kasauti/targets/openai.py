@@ -1,8 +1,11 @@
 """The ``openai`` target: one OpenAI-compatible chat-completions call over httpx.
 
 Reads ``input["prompt"]`` or ``input["messages"]`` and returns ``{"text": ...}``
-with one ``llm_call`` trace event. The API key comes from the variable named by
-``api_key_env``; without one, no ``Authorization`` header is sent.
+with one ``llm_call`` trace event whose ``args`` hold the request (``messages``
+and ``model``) and whose ``text`` holds the reply. The API key comes only from
+the variable named by ``api_key_env`` (which ``TargetSpec`` keeps on the env
+allowlist, sent only over https or to loopback); without one, no
+``Authorization`` header is sent.
 """
 
 from __future__ import annotations
@@ -36,20 +39,32 @@ def build_messages(case_input: dict[str, Any], system: str | None) -> list[dict[
     return messages
 
 
+_USAGE_KEYS = (("prompt_tokens", "input_tokens"), ("completion_tokens", "output_tokens"))
+
+
+def _reply_attrs(body: dict[str, Any]) -> dict[str, Any]:
+    """The served model and token counts, each only when the reply carries it."""
+    attrs: dict[str, Any] = {}
+    if isinstance(body.get("model"), str):
+        attrs["model"] = body["model"]
+    usage = body.get("usage")
+    if isinstance(usage, dict):
+        for source, name in _USAGE_KEYS:
+            count = usage.get(source)
+            if isinstance(count, int) and not isinstance(count, bool):
+                attrs[name] = count
+    return attrs
+
+
 def parse_reply(body: Any) -> tuple[str, dict[str, Any]]:
-    """The reply text and token usage. Raises ``ValueError`` on a malformed body."""
+    """The reply text and its attrs. Raises ``ValueError`` on a malformed body."""
     try:
         text = body["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError):
         raise ValueError("openai reply has no choices[0].message.content") from None
     if not isinstance(text, str):
         raise ValueError("openai reply content is not a string")
-    usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
-    attrs = {
-        "input_tokens": usage.get("prompt_tokens"),
-        "output_tokens": usage.get("completion_tokens"),
-    }
-    return text, attrs
+    return text, _reply_attrs(body)
 
 
 class OpenAITarget:
@@ -99,8 +114,13 @@ class OpenAITarget:
             text, attrs = parse_reply(result.body)
         except ValueError as exc:
             return error_output(case, trial, str(exc), latency)
+        # Trace vocabulary: args is what was sent to the model, text is its reply.
         event = TraceEvent(
-            kind="llm_call", name=self._model, text=text, attrs={"model": self._model, **attrs}
+            kind="llm_call",
+            name=self._model,
+            args=payload,
+            text=text,
+            attrs={"model": self._model, **attrs},
         )
         return CaseOutput(
             case_id=case.id, trial=trial, output={"text": text}, trace=[event], latency_ms=latency

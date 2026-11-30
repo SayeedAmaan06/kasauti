@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from kasauti.models import Case, TargetSpec
+from kasauti.targets import proc
 from kasauti.targets.command import BASE_ENV_VARS, CommandTarget, build_child_env
 from kasauti.targets.factory import make_target
 
@@ -64,7 +65,7 @@ async def test_timeout_sets_error_and_kills_process_tree(tmp_path: Path) -> None
         tmp_path,
         f"import subprocess, time\nsubprocess.Popen({argv!r})\ntime.sleep(60)\n",
     )
-    target = _target(parent, tmp_path, timeout_s=1.5)
+    target = _target(parent, tmp_path, timeout_s=1.5, retries=0)
     out = await target.call(CASE, 0)
     assert out.output is None
     assert out.error is not None
@@ -163,6 +164,41 @@ async def test_bad_envelope_is_an_error(tmp_path: Path) -> None:
     assert out.output is None
     assert out.error is not None
     assert "_kasauti" in out.error
+
+
+async def test_normal_exit_signals_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    kills: list[int] = []
+    real_kill_tree = proc.kill_tree
+
+    async def spy(child: proc.Child) -> None:
+        kills.append(child.pid)
+        await real_kill_tree(child)
+
+    monkeypatch.setattr(proc, "kill_tree", spy)
+    if sys.platform != "win32":
+        monkeypatch.setattr(proc.os, "killpg", lambda *a: kills.append(-1))
+    ok = _script(tmp_path, "import json\nprint(json.dumps({'ok': 1}))\n")
+    assert (await _target(ok, tmp_path).call(CASE, 0)).error is None
+    failing = _script(tmp_path, "import sys\nsys.exit(2)\n", "f.py")
+    assert (await _target(failing, tmp_path, retries=0).call(CASE, 0)).error is not None
+    assert kills == []
+
+
+async def test_timeout_still_kills_the_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kills: list[int] = []
+    real_kill_tree = proc.kill_tree
+
+    async def spy(child: proc.Child) -> None:
+        kills.append(child.pid)
+        await real_kill_tree(child)
+
+    monkeypatch.setattr(proc, "kill_tree", spy)
+    run = _script(tmp_path, "import time\ntime.sleep(60)\n")
+    out = await _target(run, tmp_path, timeout_s=0.5, retries=0).call(CASE, 0)
+    assert out.error is not None
+    assert len(kills) == 1
 
 
 async def test_cancelled_call_kills_child_and_propagates(tmp_path: Path) -> None:

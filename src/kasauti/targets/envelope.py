@@ -14,6 +14,11 @@ from kasauti.models import Case, CaseOutput, TraceEvent
 ENVELOPE_KEY = "_kasauti"
 # How much of a non-JSON reply an error message may quote.
 PREVIEW_CHARS = 200
+# Most trace events one output's ``_kasauti.trace`` may carry.
+MAX_TRACE_EVENTS = 500
+# Largest single trace event, measured as UTF-8 JSON. 500 events of this size
+# stay under the cache's ``MAX_CACHE_FILE_BYTES``.
+MAX_TRACE_EVENT_BYTES = 64 * 1024
 
 
 class EnvelopeError(ValueError):
@@ -48,11 +53,31 @@ def split_envelope(raw: Any) -> tuple[Any, list[TraceEvent], float]:
         raise EnvelopeError("_kasauti.cost_usd must be a non-negative number")
     if not math.isfinite(cost) or cost < 0:
         raise EnvelopeError("_kasauti.cost_usd must be a non-negative number")
+    return output, _validate_trace(trace_raw), float(cost)
+
+
+def _event_bytes(event: Any) -> int:
     try:
-        trace = [TraceEvent.model_validate(event) for event in trace_raw]
+        return len(json.dumps(event, ensure_ascii=False).encode("utf-8"))
+    except (TypeError, ValueError, RecursionError):
+        raise EnvelopeError("_kasauti.trace holds an invalid trace event") from None
+
+
+def _validate_trace(trace_raw: list[Any]) -> list[TraceEvent]:
+    """Validated events, within ``MAX_TRACE_EVENTS`` and ``MAX_TRACE_EVENT_BYTES``."""
+    if len(trace_raw) > MAX_TRACE_EVENTS:
+        raise EnvelopeError(
+            f"_kasauti.trace has more than MAX_TRACE_EVENTS ({MAX_TRACE_EVENTS}) events"
+        )
+    for event in trace_raw:
+        if _event_bytes(event) > MAX_TRACE_EVENT_BYTES:
+            raise EnvelopeError(
+                f"a _kasauti.trace event exceeds MAX_TRACE_EVENT_BYTES ({MAX_TRACE_EVENT_BYTES})"
+            )
+    try:
+        return [TraceEvent.model_validate(event) for event in trace_raw]
     except ValidationError:
         raise EnvelopeError("_kasauti.trace holds an invalid trace event") from None
-    return output, trace, float(cost)
 
 
 def build_output(case: Case, trial: int, raw: Any, latency_ms: float) -> CaseOutput:
