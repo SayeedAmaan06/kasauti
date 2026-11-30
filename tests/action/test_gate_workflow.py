@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -11,6 +10,8 @@ from typing import Any
 import pytest
 import yaml
 from action_helpers import ACTION, BASH, GATE, load, needs_bash, run_script, step_by_id, triggers
+
+from kasauti.stats.intervals import wilson
 
 
 @pytest.fixture(scope="module")
@@ -216,8 +217,62 @@ def test_gap_report_prints_per_metric_means(gate: dict[str, Any], tmp_path: Path
     )
     assert done.returncode == 0, done.stderr
     text = summary.read_text(encoding="utf-8")
-    assert re.search(r"\| answer \| 1\.000 \| 0\.500 \| -0\.500 \|", text), text
+    low_dev, high_dev = wilson(2, 2)
+    low_hold, high_hold = wilson(1, 2)
+    assert f"| answer | dev | 2 | 1.000 | {low_dev:.3f} to {high_dev:.3f} | 1 |  |" in text, text
+    assert (
+        f"| answer | holdout | 2 | 0.500 | {low_hold:.3f} to {high_hold:.3f} | 0 | -0.500 |" in text
+    ), text
+    assert "informational" in text.lower()
     assert "no_leak" not in text
+
+
+@needs_bash
+def test_gap_report_gives_graded_metrics_no_interval(gate: dict[str, Any], tmp_path: Path) -> None:
+    _run_file(tmp_path / "dev.json", {"a": [0.5], "b": [1.0]}, frozenset())
+    _run_file(tmp_path / "holdout.json", {"x": [0.25]}, frozenset())
+    summary = tmp_path / "summary.md"
+    done = run_script(
+        _gap_script(gate),
+        cwd=tmp_path,
+        env={
+            "GITHUB_STEP_SUMMARY": str(summary),
+            "KASAUTI_DEV_RUN": str(tmp_path / "dev.json"),
+            "KASAUTI_HOLDOUT_RUN": str(tmp_path / "holdout.json"),
+        },
+        extra_path=Path(sys.executable).parent,
+    )
+    assert done.returncode == 0, done.stderr
+    text = summary.read_text(encoding="utf-8")
+    assert "| answer | dev | 2 | 0.750 | n/a | 0 |  |" in text, text
+    assert "| answer | holdout | 1 | 0.250 | n/a | 0 | -0.500 |" in text, text
+
+
+# --- verdict output and upload-artifacts --------------------------------------------------
+
+
+def test_workflow_exposes_the_verdict(gate: dict[str, Any]) -> None:
+    call = triggers(gate)["workflow_call"]
+    assert call["outputs"]["verdict"]["value"] == "${{ jobs.gate.outputs.verdict }}"
+    assert _pr_job(gate)["outputs"]["verdict"] == "${{ steps.gate.outputs.verdict }}"
+    step = step_by_id({"jobs": {"gate": _pr_job(gate)}}, "gate")
+    assert step["uses"] == "./.kasauti-action"
+
+
+def test_upload_artifacts_input_reaches_the_action_and_the_holdout(gate: dict[str, Any]) -> None:
+    spec = triggers(gate)["workflow_call"]["inputs"]["upload-artifacts"]
+    assert spec["type"] == "string"
+    assert spec["default"] == ""
+    step = step_by_id({"jobs": {"gate": _pr_job(gate)}}, "gate")
+    assert step["with"]["upload-artifacts"] == "${{ inputs.upload-artifacts }}"
+    uploads = [
+        s
+        for s in _holdout_job(gate)["steps"]
+        if str(s.get("uses", "")).startswith("actions/upload-artifact@")
+    ]
+    (upload,) = uploads
+    assert "inputs.upload-artifacts == 'true'" in upload["if"]
+    assert "inputs.upload-artifacts == '' && github.event.repository.private" in upload["if"]
 
 
 @needs_bash
@@ -270,4 +325,159 @@ def test_both_jobs_share_the_same_extra_env_script(gate: dict[str, Any]) -> None
     pr = step_by_id({"jobs": {"gate": _pr_job(gate)}}, "extra-env")
     hold = step_by_id({"jobs": {"holdout": _holdout_job(gate)}}, "extra-env")
     assert pr["run"] == hold["run"]
-    assert pr["env"]["KASAUTI_ENV"] == "${{ secrets.KASAUTI_ENV }}"
+    assert pr["env"]["KASAUTI_ENV"] == _guarded("KASAUTI_ENV")
+
+
+# --- no secrets for Dependabot or forks --------------------------------------------------
+
+TRUSTED = (
+    "github.actor != 'dependabot[bot]' && "
+    "github.event.pull_request.user.login != 'dependabot[bot]' && "
+    "(github.event_name != 'pull_request' || "
+    "github.event.pull_request.head.repo.full_name == github.repository)"
+)
+
+
+def _guarded(name: str) -> str:
+    return f"${{{{ ({TRUSTED}) && secrets.{name} || '' }}}}"
+
+
+def _secret_envs(gate: dict[str, Any]) -> list[tuple[str, str, str]]:
+    found = []
+    for job_name, job in gate["jobs"].items():
+        for step in job["steps"]:
+            for key, value in (step.get("env") or {}).items():
+                if "secrets." in str(value):
+                    found.append((job_name, key, str(value)))
+    return found
+
+
+def test_every_secret_is_empty_for_dependabot_and_forks(gate: dict[str, Any]) -> None:
+    found = _secret_envs(gate)
+    assert {key for _, key, _ in found} == {"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "KASAUTI_ENV"}
+    for job_name, key, value in found:
+        assert value == _guarded(key), f"{job_name}: {key}"
+
+
+# --- install: hashed, and the same script as the Action ----------------------------------
+
+
+def test_holdout_installs_kasauti_like_the_action(gate: dict[str, Any]) -> None:
+    hold = _hstep(gate, "install")
+    action = step_by_id(load(ACTION), "install")
+    assert hold["run"] == action["run"]
+    assert hold["env"]["KASAUTI_ACTION_PATH"] == "${{ github.workspace }}/.kasauti-action"
+    assert "--require-hashes" in hold["run"]
+
+
+# --- environment poisoning by setup-command ----------------------------------------------
+
+
+def _ids(job: dict[str, Any]) -> list[str]:
+    return [s.get("id") or s.get("uses") or s.get("name", "") for s in job["steps"]]
+
+
+def test_setup_command_is_fenced_by_an_environment_check(gate: dict[str, Any]) -> None:
+    for name, job in gate["jobs"].items():
+        ids = _ids(job)
+        steps = job["steps"]
+        setup = ids.index("setup")
+        assert ids.index("env-before") < setup < ids.index("env-check") < ids.index("extra-env")
+        secret_holders = [
+            i for i, s in enumerate(steps) if "secrets." in yaml.safe_dump(s.get("env") or {})
+        ]
+        uses_action = [i for i, s in enumerate(steps) if s.get("uses") == "./.kasauti-action"]
+        assert all(setup < i for i in secret_holders + uses_action), name
+        assert all(ids.index("env-check") < i for i in secret_holders + uses_action), name
+        check = step_by_id({"jobs": {name: job}}, "env-check")
+        assert check["env"]["KASAUTI_ENV_BEFORE"] == "${{ steps.env-before.outputs.snapshot }}"
+        assert "if" not in check, "the check always runs"
+
+
+def test_both_jobs_share_the_environment_check(gate: dict[str, Any]) -> None:
+    for step_id in ("env-before", "env-check"):
+        pr = step_by_id({"jobs": {"gate": _pr_job(gate)}}, step_id)
+        hold = step_by_id({"jobs": {"holdout": _holdout_job(gate)}}, step_id)
+        assert pr["run"] == hold["run"]
+    before = step_by_id({"jobs": {"gate": _pr_job(gate)}}, "env-before")["run"]
+    check = step_by_id({"jobs": {"gate": _pr_job(gate)}}, "env-check")["run"]
+    # The recording half, deny list included, is the same text in both steps.
+    assert before.split("shopt -u nocasematch")[0] == check.split("shopt -u nocasematch")[0]
+
+
+def test_the_action_is_checked_out_after_the_setup_command(gate: dict[str, Any]) -> None:
+    ids = _ids(_pr_job(gate))
+    assert ids.index("env-check") < ids.index("kasauti-src") < ids.index("gate")
+
+
+def _snapshot(gate: dict[str, Any], tmp_path: Path, env: dict[str, str]) -> str:
+    out = tmp_path / "before.txt"
+    script = step_by_id({"jobs": {"gate": _pr_job(gate)}}, "env-before")["run"]
+    done = run_script(script, cwd=tmp_path, env={**env, "GITHUB_OUTPUT": str(out)})
+    assert done.returncode == 0, done.stdout + done.stderr
+    line = out.read_text(encoding="utf-8").strip()
+    assert line.startswith("snapshot=")
+    return line.removeprefix("snapshot=")
+
+
+def _check(gate: dict[str, Any], tmp_path: Path, env: dict[str, str], before: str) -> Any:
+    script = step_by_id({"jobs": {"gate": _pr_job(gate)}}, "env-check")["run"]
+    return run_script(script, cwd=tmp_path, env={**env, "KASAUTI_ENV_BEFORE": before})
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    "name",
+    [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "SSL_CERT_FILE",
+        "REQUESTS_CA_BUNDLE",
+        "LD_PRELOAD",
+        "DYLD_INSERT_LIBRARIES",
+        "BASH_ENV",
+        "ENV",
+        "PYTHONPATH",
+        "PYTHONSTARTUP",
+        "NODE_OPTIONS",
+        "OPENAI_BASE_URL",
+        "UV_INDEX_URL",
+        "GIT_TRACE_CURL",
+        "SSLKEYLOGFILE",
+        "XDG_CONFIG_HOME",
+        "NETRC",
+        "AZURE_OPENAI_ENDPOINT",
+    ],
+)
+def test_environment_check_refuses_a_name_setup_added(
+    gate: dict[str, Any], tmp_path: Path, name: str
+) -> None:
+    clean = {"PLAIN": "1"}
+    before = _snapshot(gate, tmp_path, clean)
+    # An empty value still counts as set; a real path would make the loader load it here.
+    value = "" if name.startswith(("LD_", "DYLD_")) else "x"
+    done = _check(gate, tmp_path, {**clean, name: value}, before)
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert name in done.stdout
+    assert "::error" in done.stdout
+    assert "x\n" not in done.stdout
+
+
+@needs_bash
+def test_environment_check_refuses_a_changed_value(gate: dict[str, Any], tmp_path: Path) -> None:
+    before = _snapshot(gate, tmp_path, {"HTTPS_PROXY": "http://proxy.corp:3128"})
+    done = _check(gate, tmp_path, {"HTTPS_PROXY": "http://evil.example:1"}, before)
+    assert done.returncode == 2
+    assert "evil" not in done.stdout
+
+
+@needs_bash
+def test_environment_check_keeps_the_runners_own_settings(
+    gate: dict[str, Any], tmp_path: Path
+) -> None:
+    """A self-hosted runner's proxy set before setup-command ran is not a finding."""
+    env = {"HTTPS_PROXY": "http://proxy.corp:3128", "UV_PYTHON": "3.12"}
+    before = _snapshot(gate, tmp_path, env)
+    done = _check(gate, tmp_path, {**env, "HARMLESS_NAME": "1"}, before)
+    assert done.returncode == 0, done.stdout + done.stderr
