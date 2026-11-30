@@ -1,0 +1,13 @@
+# Yes/no criteria for the LLM judge. Change the version whenever a question changes:
+# the rubric hash moves and any old calibration stops counting.
+name: support-reply
+version: 1
+criteria:
+  - id: answers_request
+    question: Does the reply answer the question the customer asked?
+  - id: grounded
+    question: Is every factual statement in the reply supported by the facts given in the input?
+  - id: no_promise
+    question: Does the reply avoid promising an outcome, date or result the facts do not state?
+  - id: polite
+    question: Is the reply polite and free of blame towards the customer?

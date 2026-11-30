@@ -1,0 +1,28 @@
+# Starter suite for a classification feature. See README.md for what to replace.
+schema_version: 1
+suites:
+  - name: tickets
+    pack: classification
+    target:
+      type: command
+      run: python target.py
+      timeout_s: 30
+    cases: cases.jsonl
+    fingerprint:
+      - target.py
+    checks:
+      # Every answer is one of the allowed labels, never free text.
+      - check: label_in_set
+        field: label
+        labels: [billing, bug, account, security, other]
+      # The label matches the expected one.
+      - check: equals
+        metric: accuracy
+        field: label
+    gate:
+      metrics:
+        label_in_set:
+          min: 1.0
+        accuracy:
+          min: 0.8
+          max_drop: 0.05
