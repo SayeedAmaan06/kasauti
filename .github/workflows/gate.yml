@@ -1,0 +1,357 @@
+name: kasauti-gate
+
+# A reusable workflow: any repository calls it in about ten lines (see docs/ci.md).
+# Pull requests run the gate on base and head; pushes to main run the holdout split.
+on:
+  workflow_call:
+    inputs:
+      suite:
+        description: Name of the suite in the config file.
+        type: string
+        required: true
+      config:
+        description: Path to kasauti.yaml, relative to working-directory.
+        type: string
+        required: false
+        default: kasauti.yaml
+      trials:
+        description: Trials per case. Empty means the suite's own setting.
+        type: string
+        required: false
+        default: ""
+      working-directory:
+        description: Directory in the caller's repository that the config path is relative to.
+        type: string
+        required: false
+        default: "."
+      python-version:
+        description: Python for Kasauti and the target. Empty means uv's default.
+        type: string
+        required: false
+        default: ""
+      setup-command:
+        description: Trusted shell command that installs what the target needs; runs without secrets.
+        type: string
+        required: false
+        default: ""
+      show-inputs:
+        description: Print case inputs in the report.
+        type: boolean
+        required: false
+        default: false
+      kasauti-repository:
+        description: Repository holding this workflow and the Action.
+        type: string
+        required: false
+        default: SophyXis/kasauti
+      kasauti-ref:
+        description: Full commit SHA of the Action to run. Empty means the commit this workflow was called at.
+        type: string
+        required: false
+        default: ""
+    # Named, optional secrets: the caller passes each one explicitly, never `secrets: inherit`.
+    secrets:
+      OPENAI_API_KEY:
+        description: Given to the Kasauti step only; a target sees it only if its `env` list names it.
+        required: false
+      ANTHROPIC_API_KEY:
+        description: Given to the Kasauti step only; a target sees it only if its `env` list names it.
+        required: false
+      KASAUTI_ENV:
+        description: Further secrets as NAME=value lines, masked, exported after the setup command.
+        required: false
+
+# Least privilege: read the code, nothing else. Jobs repeat it explicitly.
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: kasauti gate (${{ inputs.suite }})
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Resolve the Action commit
+        id: kasauti-ref
+        env:
+          KASAUTI_REF: ${{ inputs.kasauti-ref || github.job_workflow_sha }}
+        run: |
+          set -euo pipefail
+          # A full commit SHA only: a branch or tag could move under the caller's pin.
+          if ! [[ "$KASAUTI_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error title=kasauti::could not tell which Kasauti commit to run; set kasauti-ref to a full commit SHA"
+            exit 2
+          fi
+          echo "ref=$KASAUTI_REF" >> "$GITHUB_OUTPUT"
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+      - name: Check out the Kasauti Action
+        id: kasauti-src
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.kasauti-repository }}
+          ref: ${{ steps.kasauti-ref.outputs.ref }}
+          path: .kasauti-action
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ inputs.python-version }}
+          activate-environment: true
+          venv-path: ${{ runner.temp }}/kasauti-target-venv
+          no-project: true
+          enable-cache: false
+      - name: Install what the target needs (no secrets)
+        if: inputs.setup-command != ''
+        working-directory: repo/${{ inputs.working-directory }}
+        env:
+          KASAUTI_SETUP: ${{ inputs.setup-command }}
+        run: bash -euo pipefail -c "$KASAUTI_SETUP"
+      - name: Export extra secrets
+        id: extra-env
+        env:
+          KASAUTI_ENV: ${{ secrets.KASAUTI_ENV }}
+        run: |
+          set -euo pipefail
+          # Names that change how the runner, a shell, an interpreter, a package tool or
+          # TLS behave, or where API traffic goes, are refused.
+          deny='^(GITHUB_|RUNNER_|ACTIONS_|INPUT_|STATE_|LD_|DYLD_|GIT_|BASH_|PYTHON|UV_|PIP_|NPM_|SSL_|OPENSSL_|JAVA|_JAVA|PERL|RUBY|MALLOC_|KASAUTI_)|_PROXY$|_CA_BUNDLE$|_BASE_URL$|_API_BASE$|^(PATH|HOME|SHELL|ENV|IFS|CDPATH|PS4|PROMPT_COMMAND|SHELLOPTS|BASHOPTS|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|GCONV_PATH|LOCPATH|NLSPATH|TMPDIR)$'
+          while IFS= read -r line || [ -n "$line" ]; do
+            line="${line%$'\r'}"
+            [ -z "$line" ] && continue
+            name="${line%%=*}"
+            value="${line#*=}"
+            # The runner also splits GITHUB_ENV on a lone carriage return.
+            case "$line" in *$'\r'*)
+              echo "::error title=kasauti::KASAUTI_ENV has a carriage return inside a line"
+              exit 2 ;;
+            esac
+            if ! [[ "$name" =~ ^[A-Z_][A-Z0-9_]{0,63}$ ]] || [[ "$name" =~ $deny ]] || [ "$name" = "$line" ]; then
+              echo "::error title=kasauti::KASAUTI_ENV has a line that is not NAME=value with an allowed name"
+              exit 2
+            fi
+            [ -n "$value" ] && echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done <<< "${KASAUTI_ENV:-}"
+      - name: Run the gate
+        uses: ./.kasauti-action
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        with:
+          suite: ${{ inputs.suite }}
+          config: ${{ inputs.config }}
+          trials: ${{ inputs.trials }}
+          python-version: ${{ inputs.python-version }}
+          working-directory: repo/${{ inputs.working-directory }}
+          show-inputs: ${{ inputs.show-inputs }}
+          comment: true
+
+  holdout:
+    name: kasauti holdout (${{ inputs.suite }})
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Resolve the Action commit
+        id: kasauti-ref
+        env:
+          KASAUTI_REF: ${{ inputs.kasauti-ref || github.job_workflow_sha }}
+        run: |
+          set -euo pipefail
+          # A full commit SHA only: a branch or tag could move under the caller's pin.
+          if ! [[ "$KASAUTI_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error title=kasauti::could not tell which Kasauti commit to run; set kasauti-ref to a full commit SHA"
+            exit 2
+          fi
+          echo "ref=$KASAUTI_REF" >> "$GITHUB_OUTPUT"
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+      - name: Check out Kasauti
+        id: kasauti-src
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.kasauti-repository }}
+          ref: ${{ steps.kasauti-ref.outputs.ref }}
+          path: .kasauti-action
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ inputs.python-version }}
+          activate-environment: true
+          venv-path: ${{ runner.temp }}/kasauti-target-venv
+          no-project: true
+          enable-cache: false
+      - name: Install Kasauti from the same commit as the Action
+        run: uv pip install --python "$VIRTUAL_ENV" "$GITHUB_WORKSPACE/.kasauti-action"
+      - name: Install what the target needs (no secrets)
+        if: inputs.setup-command != ''
+        working-directory: repo/${{ inputs.working-directory }}
+        env:
+          KASAUTI_SETUP: ${{ inputs.setup-command }}
+        run: bash -euo pipefail -c "$KASAUTI_SETUP"
+      - name: Export extra secrets
+        id: extra-env
+        env:
+          KASAUTI_ENV: ${{ secrets.KASAUTI_ENV }}
+        run: |
+          set -euo pipefail
+          # Names that change how the runner, a shell, an interpreter, a package tool or
+          # TLS behave, or where API traffic goes, are refused.
+          deny='^(GITHUB_|RUNNER_|ACTIONS_|INPUT_|STATE_|LD_|DYLD_|GIT_|BASH_|PYTHON|UV_|PIP_|NPM_|SSL_|OPENSSL_|JAVA|_JAVA|PERL|RUBY|MALLOC_|KASAUTI_)|_PROXY$|_CA_BUNDLE$|_BASE_URL$|_API_BASE$|^(PATH|HOME|SHELL|ENV|IFS|CDPATH|PS4|PROMPT_COMMAND|SHELLOPTS|BASHOPTS|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|GCONV_PATH|LOCPATH|NLSPATH|TMPDIR)$'
+          while IFS= read -r line || [ -n "$line" ]; do
+            line="${line%$'\r'}"
+            [ -z "$line" ] && continue
+            name="${line%%=*}"
+            value="${line#*=}"
+            # The runner also splits GITHUB_ENV on a lone carriage return.
+            case "$line" in *$'\r'*)
+              echo "::error title=kasauti::KASAUTI_ENV has a carriage return inside a line"
+              exit 2 ;;
+            esac
+            if ! [[ "$name" =~ ^[A-Z_][A-Z0-9_]{0,63}$ ]] || [[ "$name" =~ $deny ]] || [ "$name" = "$line" ]; then
+              echo "::error title=kasauti::KASAUTI_ENV has a line that is not NAME=value with an allowed name"
+              exit 2
+            fi
+            [ -n "$value" ] && echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done <<< "${KASAUTI_ENV:-}"
+      - name: Name the output cache
+        id: cache-scope
+        env:
+          KASAUTI_WORKDIR: repo/${{ inputs.working-directory }}
+          KASAUTI_CONFIG: ${{ inputs.config }}
+          KASAUTI_SUITE: ${{ inputs.suite }}
+        run: |
+          set -euo pipefail
+          # Same scope and path as action.yml, so main's dev run warms the pull-request cache.
+          norm() {
+            local s="$1" prev=""
+            while [ "$s" != "$prev" ]; do prev="$s"; s="${s//\/.\//\/}"; done
+            s="${s#./}"; s="${s%/.}"; s="${s%/}"
+            printf '%s' "${s:-.}"
+          }
+          workdir="$(norm "$KASAUTI_WORKDIR")"
+          cd -- "$workdir"
+          scope="$(printf '%s\n%s\n%s\n' "$workdir" "$KASAUTI_CONFIG" "$KASAUTI_SUITE" | git hash-object --stdin | cut -c1-16)"
+          cache_path="$(norm "$workdir/$(dirname "$KASAUTI_CONFIG")/.kasauti/cache")"
+          {
+            echo "scope=$scope"
+            echo "cache-path=$cache_path"
+          } >> "$GITHUB_OUTPUT"
+      - name: Restore the output cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.cache-scope.outputs.cache-path }}
+          key: kasauti-${{ runner.os }}-${{ steps.cache-scope.outputs.scope }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            kasauti-${{ runner.os }}-${{ steps.cache-scope.outputs.scope }}-
+      - name: Run the dev split
+        id: dev
+        working-directory: repo/${{ inputs.working-directory }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          KASAUTI_CONFIG: ${{ inputs.config }}
+          KASAUTI_SUITE: ${{ inputs.suite }}
+          KASAUTI_TRIALS: ${{ inputs.trials }}
+        run: |
+          set -euo pipefail
+          trials=()
+          if [ -n "$KASAUTI_TRIALS" ]; then
+            [[ "$KASAUTI_TRIALS" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "::error title=kasauti::trials must be a whole number"; exit 2; }
+            trials=(--trials "$KASAUTI_TRIALS")
+          fi
+          mkdir -p .kasauti/out
+          kasauti run --config "$KASAUTI_CONFIG" --suite "$KASAUTI_SUITE" --split dev ${trials[@]+"${trials[@]}"} --out .kasauti/out/dev.json
+      # Saved before the holdout run, so pull requests never restore holdout outputs.
+      - name: Save the output cache (dev outputs only)
+        if: always() && steps.dev.outcome != 'skipped' && steps.cache-scope.outputs.cache-path != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.cache-scope.outputs.cache-path }}
+          key: kasauti-${{ runner.os }}-${{ steps.cache-scope.outputs.scope }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Run the holdout split
+        id: holdout
+        working-directory: repo/${{ inputs.working-directory }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          KASAUTI_CONFIG: ${{ inputs.config }}
+          KASAUTI_SUITE: ${{ inputs.suite }}
+          KASAUTI_TRIALS: ${{ inputs.trials }}
+        run: |
+          set -euo pipefail
+          trials=()
+          if [ -n "$KASAUTI_TRIALS" ]; then
+            trials=(--trials "$KASAUTI_TRIALS")
+          fi
+          # The holdout run file stays on the runner: only the gap table below is published.
+          kasauti run --config "$KASAUTI_CONFIG" --suite "$KASAUTI_SUITE" --split holdout ${trials[@]+"${trials[@]}"} --out "$RUNNER_TEMP/kasauti-holdout.json"
+      - name: Report the dev to holdout gap
+        id: gap
+        working-directory: repo/${{ inputs.working-directory }}
+        env:
+          KASAUTI_DEV_RUN: .kasauti/out/dev.json
+          KASAUTI_HOLDOUT_RUN: ${{ runner.temp }}/kasauti-holdout.json
+        run: |
+          set -euo pipefail
+          python - "$KASAUTI_DEV_RUN" "$KASAUTI_HOLDOUT_RUN" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          """Per-metric quality means on dev and holdout. A large gap means the suite overfits dev."""
+          import json
+          import sys
+          from collections import defaultdict
+
+
+          def means(path):
+              with open(path, encoding="utf-8") as fh:
+                  run = json.load(fh)
+              bad = {(o["case_id"], o["trial"]) for o in run["outputs"] if o.get("error")}
+              sums = defaultdict(lambda: [0.0, 0])
+              for score in run["scores"]:
+                  if score["tier"] != "quality" or (score["case_id"], score["trial"]) in bad:
+                      continue
+                  for result in score["results"]:
+                      if result.get("error"):
+                          continue
+                      sums[result["metric"]][0] += result["score"]
+                      sums[result["metric"]][1] += 1
+              return {m: total / n for m, (total, n) in sums.items() if n}
+
+
+          def fmt(value):
+              return "n/a" if value is None else f"{value:.3f}"
+
+
+          dev, holdout = means(sys.argv[1]), means(sys.argv[2])
+          print("### Kasauti holdout check\n")
+          print("Unweighted means over quality results; informational, it never blocks.\n")
+          print("| metric | dev | holdout | gap |")
+          print("| --- | --- | --- | --- |")
+          for metric in sorted(set(dev) | set(holdout)):
+              d, h = dev.get(metric), holdout.get(metric)
+              gap = f"{h - d:+.3f}" if d is not None and h is not None else "n/a"
+              print(f"| {metric} | {fmt(d)} | {fmt(h)} | {gap} |")
+          PY
+      - name: Upload the dev run file
+        if: always() && steps.dev.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kasauti-dev-${{ steps.cache-scope.outputs.scope }}-a${{ github.run_attempt }}
+          path: repo/${{ inputs.working-directory }}/.kasauti/out/dev.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
