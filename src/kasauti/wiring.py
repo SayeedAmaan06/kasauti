@@ -1,0 +1,215 @@
+"""Wire the modules together: config, packs, cases and checks for one suite.
+
+Nothing here calls a target. The ``judge`` check is built through a class bound to
+the project root, so its ``rubric`` and ``calibration`` paths resolve against the
+directory holding ``kasauti.yaml`` like every other path, and its model client is
+created only on the first judge call: ``validate`` needs no API key.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from kasauti.checks.registry import CHECKS, build_check
+from kasauti.checks.scoring import applicable_checks
+from kasauti.clients.errors import ModelClientError
+from kasauti.clients.openai_compat import OpenAICompatClient
+from kasauti.config import load_config
+from kasauti.judge.calibration import load_calibration
+from kasauti.judge.check import JudgeCheck
+from kasauti.judge.rubric import load_rubric
+from kasauti.loader import load_cases, load_invariance_cases
+from kasauti.models import Calibration, Case, CheckSpec, KasautiConfig, Split, SuiteConfig
+from kasauti.packs.registry import load_packs
+from kasauti.protocols import Check, Pack
+
+logger = logging.getLogger("kasauti.wiring")
+
+JUDGE = "judge"
+DEFAULT_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_KEY_ENV = "OPENAI_API_KEY"
+
+
+def resolve(root: Path, value: str | Path) -> Path:
+    """``value`` relative to ``root`` unless it is absolute."""
+    path = Path(value)
+    return path if path.is_absolute() else root / path
+
+
+def config_root(config_path: Path) -> Path:
+    return config_path.absolute().parent
+
+
+def pack_checks(packs: Mapping[str, Pack], preferred: str | None) -> dict[str, type[Check]]:
+    """Every pack's checks by name; the suite's own pack wins a name clash."""
+    found: dict[str, type[Check]] = {}
+    order = sorted(packs, key=lambda name: name == preferred)
+    for name in order:
+        found.update(packs[name].checks())
+    return found
+
+
+def known_checks(packs: Mapping[str, Pack]) -> set[str]:
+    names = {*CHECKS, JUDGE}
+    for pack in packs.values():
+        names.update(pack.checks())
+    return names
+
+
+def load_project(config_path: Path) -> tuple[KasautiConfig, dict[str, Pack]]:
+    packs = load_packs()
+    return load_config(config_path, known_checks=known_checks(packs)), packs
+
+
+def find_suite(config: KasautiConfig, name: str) -> SuiteConfig:
+    for suite in config.suites:
+        if suite.name == name:
+            return suite
+    known = ", ".join(s.name for s in config.suites) or "none"
+    raise ValueError(f"no suite named {name!r}; known suites: {known}")
+
+
+@dataclass(frozen=True)
+class SuiteCases:
+    """The suite's own cases for one split, and the invariance cases derived from them."""
+
+    cases: list[Case]
+    derived: list[Case]
+
+    @property
+    def all(self) -> list[Case]:
+        return [*self.cases, *self.derived]
+
+
+def load_suite_cases(suite: SuiteConfig, root: Path, split: Split | None) -> SuiteCases:
+    cases = load_cases(resolve(root, suite.cases), split)
+    derived: list[Case] = []
+    if suite.invariance is not None:
+        derived = load_invariance_cases(resolve(root, suite.invariance.cases), cases)
+    return SuiteCases(cases=cases, derived=derived)
+
+
+def unchecked_safety(cases: list[Case], checks: list[Check]) -> list[str]:
+    """Ids of safety-tier cases to which no check applies."""
+    return [c.id for c in cases if c.tier == "safety" and not applicable_checks(c, checks)]
+
+
+# --------------------------------------------------------------------------
+# The judge check
+# --------------------------------------------------------------------------
+
+
+class LazyClient:
+    """A ``ModelClient`` that builds its ``OpenAICompatClient`` on the first call.
+
+    A missing API key becomes a ``ModelClientError`` on that call, which the judge
+    turns into a check error; nothing fails while the suite is only being checked.
+    """
+
+    def __init__(self, base_url: str, key_env: str) -> None:
+        self._base_url = base_url
+        self._key_env = key_env
+        self._client: OpenAICompatClient | None = None
+
+    def __repr__(self) -> str:
+        return f"LazyClient(base_url={self._base_url!r}, key_env={self._key_env!r})"
+
+    async def complete(
+        self, model: str, system: str, user: str, *, json_schema: dict[str, Any] | None = None
+    ) -> str:
+        if self._client is None:
+            key = os.environ.get(self._key_env)
+            if not key:
+                raise ModelClientError(f"environment variable {self._key_env} is not set")
+            self._client = OpenAICompatClient(self._base_url, key)
+        return await self._client.complete(model, system, user, json_schema=json_schema)
+
+    async def aclose(self) -> None:
+        if self._client is not None:
+            await self._client.aclose()
+
+
+@dataclass
+class ClientPool:
+    """One lazy client per (base URL, key variable), closed together at the end."""
+
+    clients: dict[tuple[str, str], LazyClient] = field(default_factory=dict)
+
+    def get(self, base_url: str, key_env: str) -> LazyClient:
+        key = (base_url, key_env)
+        if key not in self.clients:
+            self.clients[key] = LazyClient(base_url, key_env)
+        return self.clients[key]
+
+    async def aclose(self) -> None:
+        """Close every client; one failure neither leaks the rest nor masks the caller's error."""
+        results = await asyncio.gather(
+            *(client.aclose() for client in self.clients.values()), return_exceptions=True
+        )
+        for result in results:
+            if isinstance(result, BaseException):
+                logger.warning("closing a judge client failed: %s", type(result).__name__)
+
+
+def _text_param(spec: CheckSpec, name: str, default: str | None = None) -> str:
+    value = spec.params.get(name, default)
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"judge check needs {name!r} as a non-empty string")
+    return value
+
+
+def judge_class(root: Path, target_model: str | None, pool: ClientPool) -> type[JudgeCheck]:
+    """A ``JudgeCheck`` subclass that ``build_check`` can build from the spec alone."""
+
+    class BoundJudge(JudgeCheck):
+        required_params = frozenset({"rubric", "model"})
+        optional_params = frozenset({"base_url", "api_key_env", "threshold", "calibration"})
+
+        def __init__(self, spec: CheckSpec) -> None:
+            rubric = load_rubric(resolve(root, _text_param(spec, "rubric")))
+            base_url = _text_param(spec, "base_url", DEFAULT_BASE_URL)
+            key_env = _text_param(spec, "api_key_env", DEFAULT_KEY_ENV)
+            client = pool.get(base_url, key_env)
+            super().__init__(
+                spec,
+                client=client,
+                rubric=rubric,
+                model=_text_param(spec, "model"),
+                target_model=target_model,
+            )
+            path = spec.params.get("calibration")
+            self.calibration: Calibration | None = None
+            if path is not None:
+                self.calibration = load_calibration(resolve(root, _text_param(spec, "calibration")))
+
+    return BoundJudge
+
+
+def build_checks(
+    suite: SuiteConfig,
+    root: Path,
+    packs: Mapping[str, Pack],
+    pool: ClientPool,
+    *,
+    include_judge: bool = True,
+) -> list[Check]:
+    """Build every check of the suite. Raises ``ValueError`` naming the bad check."""
+    extra: dict[str, type[Check]] = pack_checks(packs, suite.pack)
+    extra[JUDGE] = judge_class(root, suite.target.model, pool)
+    built: list[Check] = []
+    for index, spec in enumerate(suite.checks, start=1):
+        if spec.check == JUDGE and not include_judge:
+            continue
+        try:
+            built.append(build_check(spec, extra=extra, root=root))
+        except (ValueError, TypeError, OSError, ImportError) as exc:
+            raise ValueError(
+                f"suite {suite.name!r}: check {index} ({spec.check!r}): {exc}"
+            ) from None
+    return built
