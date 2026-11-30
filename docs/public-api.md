@@ -155,20 +155,63 @@ Names marked *planned* land in later waves and join the lock file when they exis
 
 ## CLI flags
 
-Placeholder: filled in Wave 2 when `kasauti.cli` exists. The command line in the plan's
-contract is:
+The command line is frozen: the Action is written against it. Every command takes
+`--config PATH` (default `kasauti.yaml` in the working directory), and `kasauti -v ...`
+turns on debug logging. `python -m kasauti` is the same program.
 
 ```text
-kasauti init --pack NAME | validate
-kasauti run --suite NAME --out run.json [--split dev] [--replay] [--trials N]
-kasauti compare --base base.json --head head.json --out cmp.json
-kasauti gate --comparison cmp.json            # exit 0, 1 or 2
-kasauti report --comparison cmp.json --format md|json
-kasauti ci --suite NAME --base-dir DIR
-kasauti perturb --suite NAME --ops LIST --out cases.inv.jsonl
-kasauti power --suite NAME
-kasauti judge calibrate --rubric FILE --labels FILE.csv
-kasauti audit --suite NAME
+kasauti init --pack NAME [--dir DIR]
+kasauti validate
+kasauti run --suite NAME --out run.json [--split dev|holdout] [--replay] [--trials N] [--cache-dir DIR]
+kasauti compare --base base.json --head head.json --out cmp.json [--suite NAME]
+kasauti gate --comparison cmp.json [--suite NAME]        # exit 0, 1 or 2
+kasauti report --comparison cmp.json --format md|json [--base base.json --head head.json] [--show-inputs]
+kasauti ci --suite NAME --base-dir DIR [--replay] [--trials N] [--out-dir DIR] [--comment/--no-comment]
+           [--pr N] [--show-inputs] [--cache-dir DIR] [--comment-author LOGIN]
+kasauti perturb --suite NAME [--ops LIST] [--out cases.inv.jsonl] [--seed N]
+                [--model ID] [--base-url URL] [--api-key-env NAME]
+kasauti power --suite NAME [--run run.json]
+kasauti judge calibrate --rubric FILE --labels FILE.csv --model ID --out calibration.json
+                        [--threshold T] [--base-url URL] [--api-key-env NAME]
+kasauti audit --suite NAME [--run run.json] [--seed N] [--include-judge]
 ```
 
-Exit codes: `0` pass or warn, `1` fail, `2` error.
+| Command | What it does |
+| --- | --- |
+| `init` | Copies a pack's starter suite into `--dir` (default `.`). Refuses to overwrite any existing file. |
+| `validate` | Every static check: config, cases, invariance cases, safety cases no check applies to, check construction, rubric and calibration files. One `problem:` line each, with file and line where known. |
+| `run` | Runs one suite and writes a run file. `--replay` makes no target calls (a cache miss is an error). Exits 2 when a safety case has no check, or when the error rate is over `max_error_rate` (the file is still written). |
+| `compare` | Compares two run files under the suite's gate and writes `cmp.json`. |
+| `gate` | Prints the verdict for `cmp.json` and exits with its code. Needs only the file. |
+| `report` | Prints the report for `cmp.json`. `--show-inputs` with `--head` adds per-case details, which carry case data. |
+| `ci` | Runs the dev split on base (`--base-dir`, same relative config path, in a child process) and head (this process), compares, gates, writes `base.json`, `head.json`, `cmp.json`, `report.md` and `report.json` to `--out-dir` (default `.kasauti/out`), prints the text report, appends the markdown to `GITHUB_STEP_SUMMARY` and, with `--comment`, upserts the sticky comment (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, `--pr`). A comment that cannot be posted is a warning and never changes the exit code. |
+| `perturb` | Writes invariance cases from `--ops` or the suite's `invariance.ops`, to `--out` or the suite's `invariance.cases`. Model-backed ops use `--model` and the key in `--api-key-env`, with variants cached next to the output as `*.variants.jsonl`. |
+| `power` | Per gated metric, the smallest drop the suite would catch 4 times in 5: from the run's trial disagreement with `--run` (two or more trials), else for discordance 0.05, 0.10 and 0.20. |
+| `judge calibrate` | Judges human labels, writes the calibration and prints how firm it is. |
+| `audit` | Scores recorded outputs (`--run`, else it runs the suite) against do-nothing targets and planted faults. Judge checks are left out unless `--include-judge`. Exits 1 when the suite is broken. |
+
+**`cmp.json`** (`kasauti.files.ComparisonFile`): `schema_version`, `suite`, `comparison`
+(a `Comparison`), `gate` (the suite's `GateSpec`), `judge_blocking`, `manifests` (`base`
+and `head`), `shortcut` (set when `ci` ended as pass with "no behaviour files changed")
+and `extra_reasons`. A file with another `schema_version` is refused.
+
+**The cache.** `--cache-dir` defaults to `.kasauti/cache` next to `kasauti.yaml`; `ci`
+gives the base run the head's cache directory. Under `GITHUB_ACTIONS=true` a cache
+directory holding git-tracked files is refused with exit 2 (and so is a runner without
+git). Outputs are keyed by fingerprint, case and trial; a suite with no `fingerprint`
+globs also keys them by its checkout (git commit and location), so base and head never
+share outputs. List every behaviour file under `fingerprint`: a change outside the globs
+does not change the key.
+
+**Replay runs.** With `--replay` (the Action's fork path, no secrets) `ci` judges the
+change by base's gate rules when head's differ, and the report says so.
+
+**The shortcut.** `ci` ends as `pass` with "no behaviour files changed", calling no
+target, only when the suite names `fingerprint` globs and the fingerprint, cases hash,
+rubric hashes and the suite's checks, gate and invariance config are equal on both sides.
+A base checkout without the suite runs head only: floors and safety apply and the report
+says why.
+
+Errors are `kasauti: error: <message>` on stderr, one line per problem, with no
+traceback, case input, model output or secret. Exit codes: `0` pass or warn, `1` fail,
+`2` error or bad config.
