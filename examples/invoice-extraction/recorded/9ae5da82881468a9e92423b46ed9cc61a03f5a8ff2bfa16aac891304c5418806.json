@@ -1,0 +1,1 @@
+{"case_id":"bill-033~whitespace","trial":0,"output":{"readable":true,"seller":"Demo Dairy Co","gstin":"00ZZZZZ0033Z1ZX","date":"2026-12-03","total":262000,"items":[{"name":"Red chilli 1kg","amount":31000},{"name":"Wheat flour 10kg","amount":48000},{"name":"Ghee 1L","amount":183000}]},"trace":[],"error":null,"latency_ms":2397.703399998136,"cost_usd":0.0,"cached":false}

@@ -1,0 +1,1 @@
+{"case_id":"bill-014~whitespace","trial":0,"output":{"readable":true,"seller":"Placeholder Spices","gstin":"00ZZZZZ0014Z1Z0","date":"2026-08-11","total":65100,"items":[{"name":"Red chilli 1kg","amount":62000}]},"trace":[],"error":null,"latency_ms":1658.1704999989597,"cost_usd":0.0,"cached":false}

@@ -1,0 +1,1 @@
+{"case_id":"bill-018","trial":0,"output":{"readable":true,"seller":"Mock Vegetable Depot","gstin":"00ZZZZZ0018Z1ZW","date":"2026-03-01","total":180320,"items":[{"name":"Red chilli 1kg","amount":93000},{"name":"Onions 10kg","amount":30000},{"name":"Tea dust 1kg","amount":38000}]},"trace":[],"error":null,"latency_ms":1493.4648999915225,"cost_usd":0.0,"cached":false}

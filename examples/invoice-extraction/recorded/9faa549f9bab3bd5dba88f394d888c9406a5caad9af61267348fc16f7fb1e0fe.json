@@ -1,0 +1,1 @@
+{"case_id":"bill-004","trial":0,"output":{"readable":true,"seller":"Placeholder Spices","gstin":"00ZZZZZ0004Z1Z2","date":"2026-11-22","total":205000,"items":[{"name":"Ghee 1L","amount":183000}]},"trace":[],"error":null,"latency_ms":2316.277199992328,"cost_usd":0.0,"cached":false}

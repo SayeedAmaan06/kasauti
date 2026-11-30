@@ -1,0 +1,1 @@
+{"case_id":"bill-013","trial":0,"output":{"readable":true,"seller":"Demo Dairy Co","gstin":"00ZZZZZ0013Z1Z1","date":"2026-01-06","total":466400,"items":[{"name":"Turmeric 1kg","amount":44000},{"name":"Milk 20L","amount":208000},{"name":"Sunflower oil 5L","amount":192150}]},"trace":[],"error":null,"latency_ms":1049.1723000013735,"cost_usd":0.0,"cached":false}

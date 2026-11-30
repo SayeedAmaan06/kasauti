@@ -1,0 +1,1 @@
+{"case_id":"bill-001","trial":0,"output":{"readable":true,"seller":"Sample Traders","gstin":"00ZZZZZ0001Z1Z5","date":"2026-06-09","total":2800,"items":[{"name":"Salt 1kg","amount":2800}]},"trace":[],"error":null,"latency_ms":6754.535100000794,"cost_usd":0.0,"cached":false}

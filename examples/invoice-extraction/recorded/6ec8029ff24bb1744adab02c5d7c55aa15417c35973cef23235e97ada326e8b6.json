@@ -1,0 +1,1 @@
+{"case_id":"bill-015","trial":0,"output":{"readable":true,"seller":"Test Kirana Stores","gstin":"00ZZZZZ0015Z1ZZ","date":"2026-11-12","total":0,"items":[{"name":"Wheat flour 10kg","amount":144000}]},"trace":[],"error":null,"latency_ms":5143.327199999476,"cost_usd":0.0,"cached":false}
