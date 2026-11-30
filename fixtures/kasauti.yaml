@@ -2,7 +2,7 @@
 schema_version: 1
 suites:
   - name: toy
-    target: {type: command, run: "python toy_target.py", timeout_s: 20}
+    target: {type: command, run: "{python} toy_target.py", timeout_s: 20}
     cases: toy_cases.jsonl
     fingerprint: ["toy_target.py"]
     checks:
