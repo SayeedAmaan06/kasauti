@@ -11,9 +11,10 @@ from fakes import KeywordJudge, ScriptedClient, verdicts_reply
 
 from kasauti.judge.check import JudgeCheck, SameFamilyJudgeWarning
 from kasauti.judge.family import model_family
-from kasauti.judge.rubric import Criterion, Rubric
+from kasauti.judge.rubric import Criterion, Rubric, rubric_hash
 from kasauti.models import Case, CaseOutput, CheckSpec
 from kasauti.protocols import Check
+from kasauti.util import canonical_json
 
 RUBRIC = Rubric(
     name="support",
@@ -41,6 +42,37 @@ def test_judge_check_satisfies_the_check_protocol() -> None:
     assert isinstance(check, Check)
     assert check.name == "judge"
     assert check.metric == "helpfulness"
+
+
+def test_threshold_rubric_hash_and_model_are_public_and_read_only() -> None:
+    check = _check(ScriptedClient([]), CheckSpec(check="judge", params={"threshold": "0.5"}))
+
+    assert check.threshold == 0.5
+    assert check.rubric_hash == rubric_hash(RUBRIC)
+    assert check.model == "gpt-4o"
+    for name in ("threshold", "rubric_hash", "model"):
+        with pytest.raises(AttributeError):
+            setattr(check, name, None)
+
+
+def test_default_threshold_is_one() -> None:
+    assert _check(ScriptedClient([])).threshold == 1.0
+
+
+async def test_judge_value_matches_score_for_object_outputs() -> None:
+    output = {"reply": "refund sent", "n": 2}
+    keyword = KeywordJudge()
+    via_score = await _check(keyword).score(CASE, _out(output))
+    scripted = ScriptedClient(
+        [verdicts_reply({"refund": (True, "refund"), "apology": (False, "")})]
+    )
+    via_value = await _check(scripted).judge_value(CASE.input, output)
+
+    assert via_score.passed == via_value.passed
+    assert via_score.score == via_value.score
+    _model, _system, user, _schema = scripted.calls[0]
+    assert canonical_json(output) in user
+    assert canonical_json(CASE.input) in user
 
 
 async def test_score_is_share_of_criteria_passed() -> None:
