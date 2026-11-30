@@ -180,6 +180,30 @@
           ],
           "default": null,
           "title": "Min"
+        },
+        "min_consistency": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Consistency"
+        },
+        "min_pass_k": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Pass K"
         }
       },
       "title": "MetricGate",
@@ -320,7 +344,7 @@
           "title": "Model"
         },
         "retries": {
-          "default": 1,
+          "default": 2,
           "title": "Retries",
           "type": "integer"
         },
