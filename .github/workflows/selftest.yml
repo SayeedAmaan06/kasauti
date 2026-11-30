@@ -1,0 +1,134 @@
+name: selftest
+
+# Runs this repository's Action against the toy suite in fixtures/: a clean change must
+# pass, and a regressed target must make the gate step fail. If the gate ever stops
+# blocking, this workflow fails.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege: read the code, nothing else. Jobs repeat it explicitly.
+permissions:
+  contents: read
+
+concurrency:
+  group: selftest-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python for the toy target
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+          activate-environment: true
+          venv-path: ${{ runner.temp }}/toy-venv
+          no-project: true
+          enable-cache: false
+      - name: Build the three toy repositories
+        id: toy-repos
+        env:
+          # A per-run salt in the target makes every fingerprint new, so the cache is cold
+          # and the target really runs on both sides.
+          SELFTEST_SALT: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          commit() { git -C "$1" -c user.name=selftest -c user.email=selftest@example.invalid -c commit.gpgsign=false commit -q "${@:2}"; }
+          make_repo() {
+            local dir=".selftest/$1"
+            mkdir -p "$dir"
+            cp fixtures/kasauti.yaml fixtures/toy_target.py fixtures/toy_cases.jsonl "$dir/"
+            printf '\n# selftest run %s\n' "${SELFTEST_SALT:-local}" >> "$dir/toy_target.py"
+            git -C "$dir" init -q
+            git -C "$dir" add .
+            commit "$dir" -m "base: the toy suite as committed"
+          }
+
+          # Clean: the head commit changes nothing, so the gate passes without target calls.
+          make_repo clean
+          commit .selftest/clean --allow-empty -m "head: no behaviour change"
+
+          # Benign: the head changes a fingerprinted file but not behaviour, so both sides
+          # run, are compared, and the gate must pass.
+          make_repo benign
+          printf '# a comment that changes nothing\n' >> .selftest/benign/toy_target.py
+          commit .selftest/benign -am "head: benign change"
+
+          # Regressed: the head target answers 20% of quality cases wrongly, and the config
+          # joins the fingerprint so the change is seen. The gate must fail.
+          make_repo regressed
+          cfg=.selftest/regressed/kasauti.yaml
+          sed -i.orig \
+            -e 's|run: "python toy_target.py"|run: "python toy_target.py --regress 0.2"|' \
+            -e 's|fingerprint: \["toy_target.py"\]|fingerprint: ["toy_target.py", "kasauti.yaml"]|' \
+            "$cfg"
+          rm "$cfg.orig"
+          grep -q -- 'toy_target.py --regress 0.2"' "$cfg" || { echo "::error::regress edit did not apply"; exit 1; }
+          grep -q '"kasauti.yaml"\]' "$cfg" || { echo "::error::fingerprint edit did not apply"; exit 1; }
+          commit .selftest/regressed -am "head: regressed target"
+      - name: Gate a clean change (must pass)
+        id: clean
+        uses: ./
+        with:
+          suite: toy
+          working-directory: .selftest/clean
+          base-ref: HEAD~1
+          comment: false
+          artifact-name: selftest-clean
+      - name: Gate a benign change (must pass when trusted)
+        id: benign
+        continue-on-error: true
+        uses: ./
+        with:
+          suite: toy
+          working-directory: .selftest/benign
+          base-ref: HEAD~1
+          comment: false
+          artifact-name: selftest-benign
+      - name: Gate a regressed change (must fail)
+        id: regressed
+        continue-on-error: true
+        uses: ./
+        with:
+          suite: toy
+          working-directory: .selftest/regressed
+          base-ref: HEAD~1
+          comment: false
+          artifact-name: selftest-regressed
+      - name: Assert the benign change passed and the regressed change was blocked
+        id: assert-blocked
+        env:
+          BENIGN_OUTCOME: ${{ steps.benign.outcome }}
+          BENIGN_EXIT: ${{ steps.benign.outputs.exit-code }}
+          GATE_OUTCOME: ${{ steps.regressed.outcome }}
+          GATE_EXIT: ${{ steps.regressed.outputs.exit-code }}
+          IS_FORK: ${{ steps.regressed.outputs.replay }}
+        run: |
+          set -euo pipefail
+          # Trusted run: benign passes (0) and regressed fails (1). A fork has no secrets and
+          # the salted cache is always cold, so both must end as error (2), never a pass.
+          want_benign=0 want_gate=1 want_benign_outcome=success
+          if [ "$IS_FORK" = true ]; then
+            want_benign=2 want_gate=2 want_benign_outcome=failure
+          fi
+          status=0
+          if [ "$BENIGN_OUTCOME" != "$want_benign_outcome" ] || [ "$BENIGN_EXIT" != "$want_benign" ]; then
+            echo "::error title=selftest::benign change: outcome $BENIGN_OUTCOME, exit ${BENIGN_EXIT:-none}, wanted exit $want_benign"
+            status=1
+          fi
+          if [ "$GATE_OUTCOME" != failure ] || [ "$GATE_EXIT" != "$want_gate" ]; then
+            echo "::error title=selftest::the gate did not block the regressed toy (outcome $GATE_OUTCOME, exit ${GATE_EXIT:-none}, wanted exit $want_gate)"
+            status=1
+          fi
+          [ "$status" = 0 ] && echo "The gate passed the benign change and blocked the regression."
+          exit "$status"

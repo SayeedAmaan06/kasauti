@@ -1,0 +1,298 @@
+name: Kasauti eval gate
+description: >-
+  Run a Kasauti suite on a pull request's base and head, gate the merge on the result
+  and keep one sticky comment up to date.
+author: Kasauti contributors
+branding:
+  icon: check-circle
+  color: green
+
+# Every input reaches shell through `env:`, never by `${{ }}` inside a `run:` script.
+inputs:
+  suite:
+    description: Name of the suite in the config file.
+    required: true
+  config:
+    description: Path to kasauti.yaml, relative to working-directory.
+    required: false
+    default: kasauti.yaml
+  trials:
+    description: Trials per case. Empty means the suite's own setting.
+    required: false
+    default: ""
+  comment:
+    description: Upsert the sticky pull-request comment (needs pull-requests write). Forks never comment.
+    required: false
+    default: "true"
+  show-inputs:
+    description: Print case inputs in the report. Off by default so comments carry aggregates only.
+    required: false
+    default: "false"
+  python-version:
+    description: Python used to install Kasauti. Empty means uv's default.
+    required: false
+    default: ""
+  working-directory:
+    description: Directory, relative to the workspace, that the config path is relative to.
+    required: false
+    default: "."
+  base-ref:
+    description: >-
+      Commit to compare against. Empty means the pull request's base commit, or the
+      commit before the push.
+    required: false
+    default: ""
+  artifact-name:
+    description: Name of the uploaded report artifact. Empty means kasauti-<suite>-<os>.
+    required: false
+    default: ""
+
+outputs:
+  exit-code:
+    description: 0 pass or warn, 1 fail, 2 error.
+    value: ${{ steps.ci.outputs.exit-code }}
+  replay:
+    description: "true when the run had no secrets and replayed from the cache (fork, Dependabot or untrusted event)."
+    value: ${{ steps.prep.outputs.fork }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up uv
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        python-version: ${{ inputs.python-version }}
+        enable-cache: false
+
+    - name: Install Kasauti from this Action's own code
+      id: install
+      shell: bash
+      env:
+        KASAUTI_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        # The Action version is the code version: install from the Action checkout.
+        if [ -n "${VIRTUAL_ENV:-}" ]; then
+          # An active venv holds the target's dependencies; a `python` target is imported
+          # in Kasauti's own interpreter, so Kasauti goes into the same venv.
+          uv pip install --python "$VIRTUAL_ENV" --reinstall-package kasauti "$KASAUTI_ACTION_PATH"
+          exit 0
+        fi
+        bin_dir="$RUNNER_TEMP/kasauti-bin"
+        mkdir -p "$bin_dir"
+        export UV_TOOL_BIN_DIR="$bin_dir"
+        export UV_TOOL_DIR="$RUNNER_TEMP/kasauti-tools"
+        uv tool install --force --reinstall "$KASAUTI_ACTION_PATH"
+        echo "$bin_dir" >> "$GITHUB_PATH"
+
+    - name: Check inputs and check out the base commit
+      id: prep
+      shell: bash
+      env:
+        KASAUTI_WORKDIR: ${{ inputs.working-directory }}
+        KASAUTI_CONFIG: ${{ inputs.config }}
+        KASAUTI_SUITE: ${{ inputs.suite }}
+        KASAUTI_TRIALS: ${{ inputs.trials }}
+        KASAUTI_COMMENT: ${{ inputs.comment }}
+        KASAUTI_SHOW_INPUTS: ${{ inputs.show-inputs }}
+        # Runs without secrets replay from the cache and never write it. Only pushes, manual
+        # and scheduled runs, and pull requests from this repository's own branches (not
+        # Dependabot's, which get no secrets) count as trusted. Fork pull requests, where
+        # github.event.pull_request.head.repo.full_name != github.repository, and every
+        # other event are not.
+        KASAUTI_IS_FORK: ${{ !(github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))) }}
+        KASAUTI_BASE_REF: ${{ inputs.base-ref }}
+        KASAUTI_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        KASAUTI_PUSH_BEFORE: ${{ github.event.before }}
+        KASAUTI_FETCH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        die() { echo "::error title=kasauti::$1"; exit 2; }
+        norm() {
+          local s="$1" prev=""
+          while [ "$s" != "$prev" ]; do prev="$s"; s="${s//\/.\//\/}"; done
+          s="${s#./}"; s="${s%/.}"; s="${s%/}"
+          printf '%s' "${s:-.}"
+        }
+        nl=$'\n'
+        for value in "$KASAUTI_WORKDIR" "$KASAUTI_CONFIG" "$KASAUTI_SUITE" "$KASAUTI_BASE_REF"; do
+          case "$value" in *"$nl"*|*$'\r'*) die "inputs must be single-line" ;; esac
+        done
+        case "$KASAUTI_COMMENT" in true|false) ;; *) die "input 'comment' must be true or false" ;; esac
+        case "$KASAUTI_SHOW_INPUTS" in true|false) ;; *) die "input 'show-inputs' must be true or false" ;; esac
+        if [ -n "$KASAUTI_TRIALS" ] && ! [[ "$KASAUTI_TRIALS" =~ ^[1-9][0-9]{0,3}$ ]]; then
+          die "input 'trials' must be a whole number from 1 to 9999"
+        fi
+        [ -n "$KASAUTI_SUITE" ] || die "input 'suite' is required"
+        case "$KASAUTI_WORKDIR" in -*) die "working-directory must not start with '-'" ;; esac
+        case "$KASAUTI_BASE_REF" in -*) die "base-ref must not start with '-'" ;; esac
+
+        workdir="$(norm "$KASAUTI_WORKDIR")"
+        cd -- "$workdir" || die "working-directory does not exist"
+        prefix="$(git rev-parse --show-prefix)" || die "working-directory is not inside a git checkout"
+
+        base_ref="$KASAUTI_BASE_REF"
+        [ -n "$base_ref" ] || base_ref="$KASAUTI_PR_BASE_SHA"
+        if [ -z "$base_ref" ] && [[ "$KASAUTI_PUSH_BEFORE" =~ ^[0-9a-f]{40}$ ]] \
+          && [ "$KASAUTI_PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+          base_ref="$KASAUTI_PUSH_BEFORE"
+        fi
+        [ -n "$base_ref" ] || die "no base commit: run on a pull request or set base-ref"
+
+        if ! base_sha="$(git rev-parse --verify --quiet --end-of-options "${base_ref}^{commit}")"; then
+          [[ "$base_ref" =~ ^[0-9a-f]{40}$ ]] || die "base-ref is not in the checkout"
+          depth=()
+          [ "$(git rev-parse --is-shallow-repository)" = true ] && depth=(--depth=1)
+          if [ -n "$KASAUTI_FETCH_TOKEN" ]; then
+            # The token goes to git through the environment, never on its command line.
+            basic="$(printf 'x-access-token:%s' "$KASAUTI_FETCH_TOKEN" | base64 | tr -d '\n')"
+            echo "::add-mask::$basic"
+            export GIT_CONFIG_COUNT=1
+            export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader"
+            export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic"
+          fi
+          # ${depth[@]+...} keeps macOS bash 3.2 happy with an empty array under `set -u`.
+          git fetch --no-tags ${depth[@]+"${depth[@]}"} origin "$base_ref" || die "could not fetch the base commit"
+          unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          base_sha="$(git rev-parse --verify --end-of-options "${base_ref}^{commit}")"
+        fi
+
+        # A stable name per (directory, config, suite): the cache key and path depend on it.
+        scope="$(printf '%s\n%s\n%s\n' "$workdir" "$KASAUTI_CONFIG" "$KASAUTI_SUITE" | git hash-object --stdin | cut -c1-16)"
+        cache_path="$(norm "$workdir/$(dirname "$KASAUTI_CONFIG")/.kasauti/cache")"
+        base_root="$RUNNER_TEMP/kasauti-base/$scope"
+        {
+          echo "fork=$KASAUTI_IS_FORK"
+          echo "base-sha=$base_sha"
+          echo "base-root=$base_root"
+          echo "base-dir=$(norm "$base_root/$prefix")"
+          echo "config-dir=$(dirname "$KASAUTI_CONFIG")"
+          echo "scope=$scope"
+          echo "cache-path=$cache_path"
+          echo "out-dir=$(norm "$workdir/.kasauti/out")"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore the output cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.prep.outputs.cache-path }}
+        key: kasauti-${{ runner.os }}-${{ steps.prep.outputs.scope }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          kasauti-${{ runner.os }}-${{ steps.prep.outputs.scope }}-
+
+    - name: Check out the base commit into a second worktree
+      id: base
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        KASAUTI_BASE_SHA: ${{ steps.prep.outputs.base-sha }}
+        KASAUTI_BASE_ROOT: ${{ steps.prep.outputs.base-root }}
+        KASAUTI_BASE_DIR: ${{ steps.prep.outputs.base-dir }}
+        KASAUTI_CONFIG_DIR: ${{ steps.prep.outputs.config-dir }}
+        # A real symlink on Windows too, or a failure we handle, never a silent copy.
+        MSYS: winsymlinks:nativestrict
+      run: |
+        set -euo pipefail
+        rm -rf "$KASAUTI_BASE_ROOT"
+        mkdir -p "$(dirname "$KASAUTI_BASE_ROOT")"
+        git worktree prune
+        git worktree add --detach --force "$KASAUTI_BASE_ROOT" "$KASAUTI_BASE_SHA" > /dev/null
+        # Both sides share one output cache, keyed inside by fingerprint, case and trial.
+        head_cache="$(pwd)/$KASAUTI_CONFIG_DIR/.kasauti/cache"
+        base_cache="$KASAUTI_BASE_DIR/$KASAUTI_CONFIG_DIR/.kasauti/cache"
+        for path in "$(pwd)/$KASAUTI_CONFIG_DIR/.kasauti" "$head_cache" "$KASAUTI_BASE_DIR/$KASAUTI_CONFIG_DIR/.kasauti" "$base_cache"; do
+          if [ -L "$path" ]; then
+            echo "::error title=kasauti::a committed .kasauti symlink is not allowed"
+            exit 2
+          fi
+        done
+        mkdir -p "$head_cache" "$(dirname "$base_cache")"
+        if [ ! -e "$base_cache" ] && ! ln -s "$head_cache" "$base_cache" 2>/dev/null; then
+          echo "::notice title=kasauti::no symlink support: the base side reads a copy of the cache, and base outputs made in this run are not saved"
+          cp -R "$head_cache" "$base_cache"
+        fi
+
+    - name: Run the gate
+      id: ci
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        KASAUTI_SUITE: ${{ inputs.suite }}
+        KASAUTI_CONFIG: ${{ inputs.config }}
+        KASAUTI_TRIALS: ${{ inputs.trials }}
+        KASAUTI_COMMENT: ${{ inputs.comment }}
+        KASAUTI_SHOW_INPUTS: ${{ inputs.show-inputs }}
+        KASAUTI_IS_FORK: ${{ steps.prep.outputs.fork }}
+        KASAUTI_BASE_DIR: ${{ steps.prep.outputs.base-dir }}
+        KASAUTI_OUT_DIR: .kasauti/out
+        KASAUTI_PR_NUMBER: ${{ github.event.pull_request.number }}
+        # The token is only for the sticky comment, so a run that will not comment gets none.
+        GITHUB_TOKEN: ${{ (inputs.comment == 'true' && steps.prep.outputs.fork == 'false' && github.event.pull_request.number) && github.token || '' }}
+      run: |
+        set -uo pipefail
+        args=(ci --config "$KASAUTI_CONFIG" --suite "$KASAUTI_SUITE" --base-dir "$KASAUTI_BASE_DIR" --out-dir "$KASAUTI_OUT_DIR")
+        if [ -n "$KASAUTI_TRIALS" ]; then
+          args+=(--trials "$KASAUTI_TRIALS")
+        fi
+        if [ "$KASAUTI_IS_FORK" = true ]; then
+          # No secrets on a fork: outputs come from the cache only, report goes to the job summary.
+          args+=(--replay --no-comment)
+        elif [ "$KASAUTI_COMMENT" = true ] && [ -n "$KASAUTI_PR_NUMBER" ]; then
+          args+=(--comment --pr "$KASAUTI_PR_NUMBER")
+        else
+          args+=(--no-comment)
+        fi
+        if [ "$KASAUTI_SHOW_INPUTS" = true ]; then
+          args+=(--show-inputs)
+        fi
+        # Target and model text may reach the log; it must not be read as workflow commands.
+        stop="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+        echo "::stop-commands::$stop"
+        code=0
+        kasauti "${args[@]}" || code=$?
+        echo "::$stop::"
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Explain a cold cache on a fork
+      id: fork-note
+      if: always() && steps.prep.outputs.fork == 'true' && steps.ci.outputs.exit-code == '2'
+      shell: bash
+      run: |
+        cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+
+        > **Run from the cache only.** This run has no secrets (a fork or Dependabot pull
+        > request, or an untrusted event), so Kasauti replayed cached outputs instead of
+        > calling the model. If the report says outputs were missing from the cache, the
+        > result is `error`, not a pass: a maintainer needs to re-run this gate from a branch
+        > in this repository so the outputs are produced and cached.
+        EOF
+
+    - name: Save the output cache
+      if: always() && steps.prep.outputs.fork == 'false' && steps.ci.outputs.exit-code != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.prep.outputs.cache-path }}
+        key: kasauti-${{ runner.os }}-${{ steps.prep.outputs.scope }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Upload the run files and reports
+      if: always() && steps.ci.outputs.exit-code != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ format('{0}-a{1}', inputs.artifact-name || format('kasauti-{0}-{1}-{2}', inputs.suite, runner.os, steps.prep.outputs.scope), github.run_attempt) }}
+        path: ${{ steps.prep.outputs.out-dir }}
+        # .kasauti/out is a dot directory; upload-artifact skips hidden files by default.
+        include-hidden-files: true
+        if-no-files-found: warn
+        retention-days: 14
+
+    - name: Propagate the gate's exit code
+      if: always()
+      shell: bash
+      env:
+        KASAUTI_EXIT: ${{ steps.ci.outputs.exit-code }}
+      run: |
+        case "$KASAUTI_EXIT" in
+          0) exit 0 ;;
+          1) echo "::error title=kasauti::gate failed"; exit 1 ;;
+          *) echo "::error title=kasauti::gate errored"; exit 2 ;;
+        esac
