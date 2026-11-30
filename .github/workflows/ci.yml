@@ -48,3 +48,32 @@ jobs:
         run: uv run python scripts/public_api.py --check
       - name: Tests
         run: uv run pytest -n auto --cov=kasauti --cov-report=term-missing
+
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # actionlint checks action.yml's inputs where selftest calls it as ./, not its scripts.
+      - name: Lint the workflows
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          # GitHub's sha256 digest of actionlint_1.7.12_linux_amd64.tar.gz in the v1.7.12 release.
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          set -euo pipefail
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --proto '=https' -o "$tarball" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${tarball}"
+          echo "${ACTIONLINT_SHA256}  ${tarball}" | sha256sum --check --strict
+          tar -xzf "$tarball" actionlint
+          cd "$GITHUB_WORKSPACE"
+          # The shellcheck and pyflakes integrations are off until their findings in the
+          # existing run: scripts are triaged; actionlint's own checks all run.
+          "$RUNNER_TEMP/actionlint" -color -shellcheck= -pyflakes= .github/workflows/*.yml

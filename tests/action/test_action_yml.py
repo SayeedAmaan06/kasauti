@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -59,12 +60,27 @@ def test_every_composite_step_names_its_shell(action: dict[str, Any]) -> None:
 def test_installs_kasauti_from_the_action_path(action: dict[str, Any]) -> None:
     install = step_by_id(action, "install")
     assert install["env"]["KASAUTI_ACTION_PATH"] == "${{ github.action_path }}"
-    assert 'uv tool install --force --reinstall "$KASAUTI_ACTION_PATH"' in install["run"]
+    assert "--no-build-isolation" in install["run"]
+    assert '"$KASAUTI_ACTION_PATH"' in install["run"]
     assert _uses(action, "astral-sh/setup-uv@")
 
 
+def test_install_downloads_only_hashed_packages(action: dict[str, Any]) -> None:
+    """Every package from an index is pinned by hash; Kasauti itself goes in with --no-deps."""
+    script = step_by_id(action, "install")["run"]
+    export = "uv export --locked --no-emit-project --no-dev --format requirements-txt"
+    assert export in script
+    assert "--no-hashes" not in script
+    assert "uv tool install" not in script
+    installs = [ln.strip() for ln in script.splitlines() if "uv pip install" in ln]
+    assert installs
+    for line in installs:
+        assert "--require-hashes" in line or ("--no-deps" in line and ".whl" in line), line
+    assert any("requirements/build.txt" in ln and "--require-hashes" in ln for ln in installs)
+
+
 def test_base_commit_goes_into_a_second_worktree(action: dict[str, Any]) -> None:
-    assert "git fetch --no-tags" in step_by_id(action, "prep")["run"]
+    assert "fetch --no-tags" in step_by_id(action, "prep")["run"]
     base = step_by_id(action, "base")
     assert "git worktree add --detach" in base["run"]
     names = [s.get("id") or s.get("uses", "") for _, s in steps_of(action)]
@@ -79,18 +95,55 @@ def test_fork_detection_trusts_only_named_events(action: dict[str, Any]) -> None
     assert expr.startswith("${{ !(")
     assert TRUSTED_PR in expr
     assert "github.actor != 'dependabot[bot]'" in expr
+    assert "github.event.pull_request.user.login != 'dependabot[bot]'" in expr
     for event in ("push", "workflow_dispatch", "schedule"):
         assert f"github.event_name == '{event}'" in expr
     assert "pull_request_target" not in expr
     assert action["outputs"]["replay"]["value"] == "${{ steps.prep.outputs.fork }}"
 
 
-def test_token_is_given_only_when_commenting(action: dict[str, Any]) -> None:
+def test_the_gate_process_never_holds_the_token(action: dict[str, Any]) -> None:
     ci = step_by_id(action, "ci")
-    token = ci["env"]["GITHUB_TOKEN"]
-    assert "inputs.comment == 'true'" in token
-    assert "steps.prep.outputs.fork == 'false'" in token
-    assert token.endswith("&& github.token || '' }}")
+    # Blank on purpose: a GITHUB_TOKEN set on the caller's job must not reach the gate.
+    assert ci["env"]["GITHUB_TOKEN"] == ""
+    assert "github.token" not in str(ci)
+    assert "--no-comment" in ci["run"]
+    assert re.search(r"--comment\b(?!-)", ci["run"].replace("--no-comment", "")) is None
+    assert "--pr" not in ci["run"]
+
+
+def test_only_the_comment_step_gets_the_token(action: dict[str, Any]) -> None:
+    holders = [
+        s.get("id")
+        for _, s in steps_of(action)
+        if "github.token" in str((s.get("env") or {}).get("GITHUB_TOKEN", ""))
+    ]
+    assert holders == ["comment"]
+    # Composite steps inherit the env of the step that uses the Action: the model keys are
+    # blanked wherever they are not needed, above all next to the token.
+    for step_id in ("prep", "base", "comment"):
+        env = step_by_id(action, step_id)["env"]
+        assert env["OPENAI_API_KEY"] == ""
+        assert env["ANTHROPIC_API_KEY"] == ""
+    # prep uses the token only to fetch the base commit with git; no other step sees it.
+    for _, step in steps_of(action):
+        if step.get("id") not in {"comment", "prep"}:
+            assert "github.token" not in str(step.get("env") or {}), step.get("name")
+
+
+def test_comment_step_runs_after_the_gate_and_never_on_forks(action: dict[str, Any]) -> None:
+    comment = step_by_id(action, "comment")
+    cond = comment["if"]
+    assert cond.startswith("always()")
+    assert "steps.ci.outputs.exit-code != ''" in cond
+    assert "steps.prep.outputs.fork == 'false'" in cond
+    assert "inputs.comment == 'true'" in cond
+    assert "github.event.pull_request.number" in cond
+    assert comment["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
+    wanted = 'kasauti comment --report "$report" --suite "$KASAUTI_SUITE" --pr "$KASAUTI_PR_NUMBER"'
+    assert wanted in comment["run"]
+    ids = [s.get("id") for _, s in steps_of(action)]
+    assert ids.index("ci") < ids.index("comment") < len(ids) - 1
 
 
 def test_cli_output_cannot_issue_workflow_commands(action: dict[str, Any]) -> None:
@@ -210,7 +263,9 @@ def _run_ci(action: dict[str, Any], tmp_path: Path, code: int = 0, **env: str) -
 
 
 @needs_bash
-def test_same_repo_pull_request_comments(action: dict[str, Any], tmp_path: Path) -> None:
+def test_same_repo_pull_request_runs_without_commenting(
+    action: dict[str, Any], tmp_path: Path
+) -> None:
     argv = _run_ci(action, tmp_path, KASAUTI_TRIALS="3")
     assert argv[:7] == [
         "ci",
@@ -223,8 +278,9 @@ def test_same_repo_pull_request_comments(action: dict[str, Any], tmp_path: Path)
     ]
     assert "--replay" not in argv
     assert argv[argv.index("--trials") + 1] == "3"
-    assert argv[argv.index("--pr") + 1] == "7"
-    assert "--comment" in argv
+    assert "--no-comment" in argv
+    assert "--comment" not in argv
+    assert "--pr" not in argv
 
 
 @needs_bash
@@ -258,6 +314,8 @@ def _prep_env(tmp_path: Path, repo: Path, **overrides: str) -> dict[str, str]:
         "KASAUTI_COMMENT": "true",
         "KASAUTI_SHOW_INPUTS": "false",
         "KASAUTI_IS_FORK": "false",
+        "KASAUTI_UPLOAD": "",
+        "KASAUTI_REPO_PRIVATE": "false",
         "KASAUTI_BASE_REF": "",
         "KASAUTI_PR_BASE_SHA": overrides.get("KASAUTI_PR_BASE_SHA")
         or git(repo, "rev-parse", "HEAD~1"),
@@ -431,4 +489,238 @@ def test_ci_step_wraps_the_cli_in_stop_commands(action: dict[str, Any], tmp_path
     lines = done.stdout.splitlines()
     token = lines[0].removeprefix("::stop-commands::")
     assert len(token) == 32
-    assert lines[-1] == f"::{token}::"
+    assert f"::{token}::" in lines
+
+
+# --- the verdict: an output, and annotations the stop-commands block cannot swallow ------
+
+
+def _fake_verdict_cli(tmp_path: Path, verdict: str, code: int) -> Path:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "kasauti"
+    fake.write_text(
+        "#!/usr/bin/env bash\n"
+        f'[ -n "{verdict}" ] && echo "verdict={verdict}" >> "$GITHUB_OUTPUT"\n'
+        f'echo "::warning::swallowed"\nexit {code}\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    fake.chmod(0o755)
+    return bin_dir
+
+
+def _run_verdict(
+    action: dict[str, Any], tmp_path: Path, verdict: str, first_line: str, code: int
+) -> tuple[list[str], dict[str, str]]:
+    work = tmp_path / "work"
+    (work / ".kasauti" / "out").mkdir(parents=True)
+    report = work / ".kasauti" / "out" / "report.md"
+    # Shaped like render_markdown's output: a hidden marker line, then the headline.
+    marker = b"<!-- kasauti:report suite=toy -->\n"
+    report.write_bytes(marker + first_line.encode("utf-8") + b"\nrest\n## later heading\n")
+    bin_dir = _fake_verdict_cli(tmp_path, verdict, code)
+    done = run_script(
+        step_by_id(action, "ci")["run"], cwd=work, env=_ci_env(tmp_path), extra_path=bin_dir
+    )
+    assert done.returncode == 0, done.stderr
+    lines = done.stdout.splitlines()
+    token = lines[0].removeprefix("::stop-commands::")
+    after = lines[lines.index(f"::{token}::") + 1 :]
+    outputs: dict[str, str] = {}
+    for line in (tmp_path / "out.txt").read_text(encoding="utf-8").splitlines():
+        key, _, value = line.partition("=")
+        outputs[key] = value  # the last line for a name wins, as on the runner
+    return after, outputs
+
+
+def test_verdict_is_an_action_output(action: dict[str, Any]) -> None:
+    assert action["outputs"]["verdict"]["value"] == "${{ steps.ci.outputs.verdict }}"
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    ("verdict", "code", "level"),
+    [("warn", 0, "warning"), ("fail", 1, "error"), ("error", 2, "error")],
+)
+def test_verdict_is_annotated_after_the_stop_commands_block(
+    action: dict[str, Any], tmp_path: Path, verdict: str, code: int, level: str
+) -> None:
+    # The carriage return sits mid-line: MSYS bash drops one before the newline.
+    after, outputs = _run_verdict(action, tmp_path, verdict, "## Kasauti: 50% drop\r!", code)
+    assert after == [f"::{level} title=kasauti {verdict}::## Kasauti: 50%25 drop%0D!"]
+    assert outputs["verdict"] == verdict
+
+
+@needs_bash
+def test_a_pass_prints_no_annotation(action: dict[str, Any], tmp_path: Path) -> None:
+    after, outputs = _run_verdict(action, tmp_path, "pass", "## ok", 0)
+    assert after == []
+    assert outputs["verdict"] == "pass"
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    ("written", "code", "wanted"),
+    [
+        ("", 1, "fail"),
+        ("bogus", 2, "error"),
+        ("pass", 1, "fail"),
+        ("warn", 2, "error"),
+        ("fail", 0, ""),
+        ("", 0, ""),
+    ],
+)
+def test_the_exit_code_wins_over_the_written_verdict(
+    action: dict[str, Any], tmp_path: Path, written: str, code: int, wanted: str
+) -> None:
+    _, outputs = _run_verdict(action, tmp_path, written, "## x", code)
+    assert outputs["verdict"] == wanted
+
+
+# --- upload-artifacts: on for private repositories, off for public ones, never on forks --
+
+
+def test_upload_is_decided_by_prep(action: dict[str, Any]) -> None:
+    assert action["inputs"]["upload-artifacts"]["default"] == ""
+    prep = step_by_id(action, "prep")
+    assert prep["env"]["KASAUTI_UPLOAD"] == "${{ inputs.upload-artifacts }}"
+    assert prep["env"]["KASAUTI_REPO_PRIVATE"] == "${{ github.event.repository.private }}"
+    (upload,) = _uses(action, "actions/upload-artifact@")
+    assert "steps.prep.outputs.upload == 'true'" in upload["if"]
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    ("value", "private", "fork", "wanted"),
+    [
+        ("", "true", "false", "true"),
+        ("", "false", "false", "false"),
+        ("", "", "false", "false"),
+        ("true", "false", "false", "true"),
+        ("false", "true", "false", "false"),
+        ("true", "true", "true", "false"),
+        ("", "true", "true", "false"),
+    ],
+)
+def test_prep_decides_whether_to_upload(
+    action: dict[str, Any],
+    tmp_path: Path,
+    two_commit_repo: Path,
+    value: str,
+    private: str,
+    fork: str,
+    wanted: str,
+) -> None:
+    env = _prep_env(
+        tmp_path,
+        two_commit_repo,
+        KASAUTI_UPLOAD=value,
+        KASAUTI_REPO_PRIVATE=private,
+        KASAUTI_IS_FORK=fork,
+    )
+    done = run_script(step_by_id(action, "prep")["run"], cwd=two_commit_repo, env=env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert read_outputs(tmp_path / "prep.txt")["upload"] == wanted
+
+
+@needs_bash
+def test_prep_refuses_a_bad_upload_value(
+    action: dict[str, Any], tmp_path: Path, two_commit_repo: Path
+) -> None:
+    env = _prep_env(tmp_path, two_commit_repo, KASAUTI_UPLOAD="yes")
+    done = run_script(step_by_id(action, "prep")["run"], cwd=two_commit_repo, env=env)
+    assert done.returncode == 2
+    assert "upload-artifacts" in done.stdout
+
+
+# --- the comment step: its own token, its failure never changes the result ---------------
+
+
+def _run_comment(
+    action: dict[str, Any], tmp_path: Path, code: int, *, report: bool = True
+) -> tuple[int, str, list[str]]:
+    work = tmp_path / "work"
+    (work / ".kasauti" / "out").mkdir(parents=True)
+    if report:
+        (work / ".kasauti" / "out" / "report.md").write_text("# r\n", encoding="utf-8")
+    bin_dir, log = _fake_kasauti(tmp_path, code)
+    env = {
+        "KASAUTI_SUITE": "toy",
+        "KASAUTI_OUT_DIR": ".kasauti/out",
+        "KASAUTI_PR_NUMBER": "7",
+        "GITHUB_TOKEN": "t",
+    }
+    done = run_script(step_by_id(action, "comment")["run"], cwd=work, env=env, extra_path=bin_dir)
+    argv = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+    return done.returncode, done.stdout, argv
+
+
+@needs_bash
+def test_comment_step_posts_with_the_frozen_signature(
+    action: dict[str, Any], tmp_path: Path
+) -> None:
+    code, _, argv = _run_comment(action, tmp_path, 0)
+    assert code == 0
+    assert argv == ["comment", "--report", ".kasauti/out/report.md", "--suite", "toy", "--pr", "7"]
+
+
+@needs_bash
+def test_a_failed_comment_warns_and_never_fails_the_job(
+    action: dict[str, Any], tmp_path: Path
+) -> None:
+    code, out, _ = _run_comment(action, tmp_path, 1)
+    assert code == 0
+    assert "::warning" in out
+
+
+@needs_bash
+def test_comment_step_without_a_report_warns(action: dict[str, Any], tmp_path: Path) -> None:
+    code, out, argv = _run_comment(action, tmp_path, 0, report=False)
+    assert code == 0
+    assert argv == []
+    assert "::warning" in out
+
+
+# --- symlinks under the working directory ------------------------------------------------
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    ("config", "real_dirs", "link"),
+    [
+        ("kasauti.yaml", [".kasauti"], ".kasauti/out"),
+        ("conf/kasauti.yaml", [], ".kasauti"),
+        ("conf/kasauti.yaml", [".kasauti"], ".kasauti/out"),
+    ],
+)
+def test_base_step_refuses_a_symlinked_output_directory(
+    action: dict[str, Any],
+    tmp_path: Path,
+    two_commit_repo: Path,
+    config: str,
+    real_dirs: list[str],
+    link: str,
+) -> None:
+    env = _prep_env(tmp_path, two_commit_repo, KASAUTI_CONFIG=config)
+    done = run_script(step_by_id(action, "prep")["run"], cwd=two_commit_repo, env=env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    out = read_outputs(tmp_path / "prep.txt")
+    base_env = {
+        "KASAUTI_BASE_SHA": out["base-sha"],
+        "KASAUTI_BASE_ROOT": out["base-root"],
+        "KASAUTI_BASE_DIR": out["base-dir"],
+        "KASAUTI_CONFIG_DIR": out["config-dir"],
+        "MSYS": "winsymlinks:nativestrict",
+    }
+    work = two_commit_repo / "sub"
+    for d in real_dirs:
+        (work / d).mkdir(parents=True)
+    target = tmp_path / "elsewhere"
+    target.mkdir()
+    made = run_script(f'ln -s "{target.as_posix()}" {link}', cwd=work, env=base_env)
+    if made.returncode != 0 or not (work / link).is_symlink():
+        pytest.skip("this machine cannot create symlinks")
+    done = run_script(step_by_id(action, "base")["run"], cwd=work, env=base_env)
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "symlink is not allowed" in done.stdout
