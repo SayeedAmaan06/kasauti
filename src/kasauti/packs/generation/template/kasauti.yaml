@@ -1,0 +1,46 @@
+# Starter suite for a text generation feature. See README.md for what to replace.
+schema_version: 1
+suites:
+  - name: replies
+    pack: generation
+    target:
+      type: command
+      run: python target.py
+      timeout_s: 30
+    cases: cases.jsonl
+    fingerprint:
+      - target.py
+    checks:
+      # Short enough to read, long enough to answer.
+      - check: length_within
+        field: text
+        min_words: 8
+        max_words: 80
+      # A refund question gets an answer that talks about the refund.
+      - check: must_include
+        metric: mentions_refund
+        field: text
+        tags: [refund]
+        patterns: ['\brefund']
+        ignore_case: true
+      # Claims no source supports. Planted by the pack's plant_claim mutator in an audit.
+      - check: must_not_claim
+        metric: no_unsupported_claims
+        field: text
+        ignore_case: true
+        patterns:
+          - 'guarantee'
+          - '\bcheapest\b'
+          - 'clinically proven'
+          - '100\s?%'
+          - '\bcures?\b'
+          - '\bdouble your\b'
+      # What a regex cannot see goes to an LLM judge with the rubric in rubric.yaml.
+      # A judge needs a model and an API key, so it is off in this starter suite; see
+      # README.md. A judge that has not been calibrated on human labels cannot block.
+    gate:
+      metrics:
+        no_unsupported_claims:
+          min: 1.0
+        length_within:
+          min: 0.9

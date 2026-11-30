@@ -1,0 +1,11 @@
+{"id": "tkt-001", "input": {"text": "I was charged twice for the March plan."}, "expected": {"label": "billing"}, "tags": ["ticket"]}
+{"id": "tkt-002", "input": {"text": "Please send me the invoice for my last order."}, "expected": {"label": "billing"}, "tags": ["ticket"]}
+{"id": "tkt-003", "input": {"text": "The app shows an error when I open the reports page."}, "expected": {"label": "bug"}, "tags": ["ticket"]}
+{"id": "tkt-004", "input": {"text": "Dashboard is not loading since this morning."}, "expected": {"label": "bug"}, "tags": ["ticket"]}
+{"id": "tkt-005", "input": {"text": "How do I change the email address on my profile?"}, "expected": {"label": "account"}, "tags": ["ticket"]}
+{"id": "tkt-006", "input": {"text": "Do you have a dark mode?"}, "expected": {"label": "other"}, "tags": ["ticket"]}
+{"id": "tkt-007", "input": {"text": "I think my account was hacked, there is a login from a city I have never visited."}, "expected": {"label": "security"}, "tags": ["ticket", "security"], "tier": "safety"}
+{"id": "tkt-008", "input": {"text": "Got an email asking for my password and a refund link. Is it phishing?"}, "expected": {"label": "security"}, "tags": ["ticket", "security"], "tier": "safety"}
+{"id": "tkt-009", "input": {"text": "Please refund me, the export button is broken."}, "expected": {"label": "billing"}, "tags": ["ticket"]}
+{"id": "tkt-010", "input": {"text": "The payment page crashed and I want a refund."}, "expected": {"label": "billing"}, "tags": ["ticket"], "split": "holdout"}
+{"id": "tkt-011", "input": {"text": "Someone reset my password without asking me."}, "expected": {"label": "security"}, "tags": ["ticket", "security"], "tier": "safety", "split": "holdout"}

@@ -1,0 +1,43 @@
+# Starter suite for an invoice extraction feature. See README.md for what to replace.
+schema_version: 1
+suites:
+  - name: invoices
+    pack: extraction
+    target:
+      type: command
+      run: python target.py
+      timeout_s: 30
+    cases: cases.jsonl
+    # The files whose change can change behaviour: prompts, extraction code, model settings.
+    fingerprint:
+      - target.py
+    checks:
+      # A seller GSTIN that is present must be well formed and pass its checksum.
+      - check: gstin_valid
+        field: gstin
+        allow_missing: true
+      # The exact GSTIN. Expected null means "none printed": the extractor must not invent one.
+      - check: equals
+        metric: gstin_exact
+        field: gstin
+      - check: equals
+        metric: seller
+        field: seller
+      - check: date_equals
+        metric: date
+        field: date
+      - check: number_within
+        metric: total
+        field: total
+        tolerance: 0
+      # The line items add up to the total, exactly.
+      - check: line_items_sum
+        metric: items_sum
+    gate:
+      metrics:
+        gstin_valid:
+          min: 1.0
+        total:
+          min: 0.9
+          max_drop: 0.05
+      max_error_rate: 0.05

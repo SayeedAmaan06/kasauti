@@ -1,0 +1,27 @@
+{
+  "about": "Synthetic GSTINs only: constructed for this test, no real taxpayer. A GSTIN is two state digits, a ten-character PAN (five letters, four digits, one letter), an entity code [1-9A-Z], the letter Z, and a base-36 check character computed over the first fourteen characters.",
+  "vectors": [
+    {"gstin": "29ZZZZZ0000Z1ZM", "valid": true, "why": "checksum matches"},
+    {"gstin": "07QWERT1234Y1Z2", "valid": true, "why": "checksum matches, digit check character"},
+    {"gstin": "33ABCDE9876K2ZZ", "valid": true, "why": "checksum matches, check character Z"},
+    {"gstin": "19TESTX0001A1ZZ", "valid": true, "why": "checksum matches"},
+    {"gstin": "24SAMPL4321B9ZI", "valid": true, "why": "checksum matches, entity code 9"},
+    {"gstin": "36FAKEP5555C1Z3", "valid": true, "why": "checksum matches"},
+    {"gstin": "10XXXXX1111X3ZF", "valid": true, "why": "checksum matches, entity code 3"},
+    {"gstin": "27DUMMY2468D1Z7", "valid": true, "why": "checksum matches"},
+    {"gstin": "29ZZZZZ0000Z1ZN", "valid": false, "why": "wrong check character"},
+    {"gstin": "07QWERT1234Y1Z3", "valid": false, "why": "wrong check character"},
+    {"gstin": "27DUMMY2468D1Z8", "valid": false, "why": "wrong check character"},
+    {"gstin": "29zzzzz0000z1zm", "valid": false, "why": "lower case"},
+    {"gstin": "29ZZZZZ0000Z1Z", "valid": false, "why": "14 characters"},
+    {"gstin": "29ZZZZZ0000Z1ZMM", "valid": false, "why": "16 characters"},
+    {"gstin": "29ZZZZZ0000Z1YM", "valid": false, "why": "14th character is not Z"},
+    {"gstin": "29ZZZZZ0000Z0ZM", "valid": false, "why": "entity code 0"},
+    {"gstin": "2AZZZZZ0000Z1ZM", "valid": false, "why": "letter in the state code"},
+    {"gstin": "29ZZZZ00000Z1ZM", "valid": false, "why": "digit where the PAN needs a letter"},
+    {"gstin": "29ZZZZZ000AZ1ZM", "valid": false, "why": "letter where the PAN needs a digit"},
+    {"gstin": " 29ZZZZZ0000Z1ZM", "valid": false, "why": "leading space"},
+    {"gstin": "29ZZZZZ0000Z1Z-", "valid": false, "why": "symbol as check character"},
+    {"gstin": "", "valid": false, "why": "empty"}
+  ]
+}
