@@ -207,16 +207,19 @@ def test_corrected_coverage_grid_holds_93_percent(n_items: int, sens: float, spe
         assert 0.93 <= coverage <= 0.99, f"theta={theta}: coverage {coverage:.3f}"
 
 
-# At the smallest calibration the gate accepts (20 no, 30 yes) with J near 0.5, the
-# interval under-covers at edge rates: about 0.92 to 0.93 where 0.95 is nominal.
-# This floor documents that measured limit; ``corrected`` says so too.
+# At the smallest calibration the gate accepts (50 labels, 25 of each class) with J
+# near 0.5, the interval under-covers at edge rates. Measured with these seeds: 0.9245
+# to 0.9845 over the twelve cells, lowest at theta 0.05 or 0.95. The 0.91 floor sits
+# about 2.5 Monte Carlo standard errors (0.006 at 2000 runs) below the lowest cell;
+# ``corrected`` states the same limit.
 @pytest.mark.parametrize(("sens", "spec"), [(0.9, 0.6), (0.6, 0.9)])
 @pytest.mark.parametrize("n_items", [30, 100])
 def test_corrected_coverage_at_the_smallest_blocking_calibration(
     n_items: int, sens: float, spec: float
 ) -> None:
+    assert judge_can_block(_cal(q0=spec, q1=sens, n0=25, n1=25, rubric_hash=HASH), HASH, "gpt-4o")
     for theta in (0.05, 0.5, 0.95):
-        coverage = _coverage(theta, n_items, sens, spec, (20, 30))
+        coverage = _coverage(theta, n_items, sens, spec, (25, 25))
         assert 0.91 <= coverage <= 0.995, f"theta={theta}: coverage {coverage:.3f}"
 
 
