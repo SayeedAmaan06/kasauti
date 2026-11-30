@@ -7,8 +7,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner, Result
 
-from kasauti.commands_report import case_details, decide_verdict, safety_unchecked, verdict_of
+from kasauti.cli import app
+from kasauti.commands_report import case_details, verdict_of
 from kasauti.files import (
     CliError,
     ComparisonFile,
@@ -28,7 +30,13 @@ from kasauti.models import (
     RunResult,
 )
 
-FIXTURE_RUN = Path(__file__).resolve().parents[2] / "fixtures" / "runs" / "base.json"
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
+FIXTURE_RUN = FIXTURES / "runs" / "base.json"
+FIXTURE_CONFIG = FIXTURES / "kasauti.yaml"
+
+
+def _invoke(*args: str) -> Result:
+    return CliRunner().invoke(app, list(args), catch_exceptions=False)
 
 
 def _manifest() -> RunManifest:
@@ -119,25 +127,37 @@ def _run(outputs: list[CaseOutput], scores: list[CaseScore]) -> RunResult:
     return RunResult(manifest=_manifest(), outputs=outputs, scores=scores)
 
 
-def test_safety_unchecked_lists_errored_safety_cases() -> None:
-    run = _run(
-        [
-            CaseOutput(case_id="s1", trial=0, error="boom"),
-            CaseOutput(case_id="q1", trial=0, error="x"),
-        ],
-        [
-            CaseScore(case_id="s1", trial=0, tier="safety", results=[]),
-            CaseScore(case_id="q1", trial=0, tier="quality", results=[]),
-        ],
-    )
+def test_a_safety_case_with_no_results_ends_as_error_through_compare_and_gate(
+    tmp_path: Path,
+) -> None:
+    data = json.loads(FIXTURE_RUN.read_text(encoding="utf-8"))
+    for score in data["scores"]:
+        if score["case_id"] == "s001":
+            score["results"] = []
+    (tmp_path / "head.json").write_text(json.dumps(data), encoding="utf-8")
+    cmp = tmp_path / "cmp.json"
 
-    assert safety_unchecked(run) == ["s1"]
+    compared = _invoke(
+        "compare",
+        "--config",
+        str(FIXTURE_CONFIG),
+        "--base",
+        str(FIXTURE_RUN),
+        "--head",
+        str(tmp_path / "head.json"),
+        "--out",
+        str(cmp),
+    )
+    gated = _invoke("gate", "--comparison", str(cmp))
+
+    assert compared.exit_code == 0, compared.stderr
+    assert gated.exit_code == 2
+    assert "s001" in gated.stdout
+    assert read_comparison(cmp).comparison.safety_unchecked == ["s001"]
 
 
 def test_an_unchecked_safety_case_is_an_error_verdict() -> None:
-    cmp = Comparison(deltas=[], safety_unchecked=["s1"])
-
-    verdict = decide_verdict(cmp, GateSpec(), {})
+    verdict = verdict_of(_file(comparison=Comparison(deltas=[], safety_unchecked=["s1"])))
 
     assert verdict.status == "error"
     assert verdict.exit_code == 2

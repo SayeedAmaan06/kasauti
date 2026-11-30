@@ -175,22 +175,25 @@ kasauti perturb --suite NAME [--ops LIST] [--out cases.inv.jsonl] [--seed N]
 kasauti power --suite NAME [--run run.json]
 kasauti judge calibrate --rubric FILE --labels FILE.csv --model ID --out calibration.json
                         [--threshold T] [--base-url URL] [--api-key-env NAME]
-kasauti audit --suite NAME [--run run.json] [--seed N] [--include-judge]
+kasauti audit --suite NAME [--run run.json] [--seed N] [--include-judge] [--trials N]
+              [--cache-dir DIR] [--format text|md]
+kasauti comment --report report.md --suite NAME --pr N [--comment-author LOGIN]
 ```
 
 | Command | What it does |
 | --- | --- |
 | `init` | Copies a pack's starter suite into `--dir` (default `.`). Refuses to overwrite any existing file. |
 | `validate` | Every static check: config, cases, invariance cases, safety cases no check applies to, check construction, rubric and calibration files. One `problem:` line each, with file and line where known. |
-| `run` | Runs one suite and writes a run file. `--replay` makes no target calls (a cache miss is an error). Exits 2 when a safety case has no check, or when the error rate is over `max_error_rate` (the file is still written). |
+| `run` | Runs one suite and writes a run file. `--replay` makes no target calls (a cache miss is an error). Exits 2, before any target call, when a safety case has no check or a judge check's `api_key_env` is not set; exits 2 after the run when the error rate (errored outputs plus case-trials with a check error, as the gate counts it) is over `max_error_rate` (the file is still written). |
 | `compare` | Compares two run files under the suite's gate and writes `cmp.json`. |
 | `gate` | Prints the verdict for `cmp.json` and exits with its code. Needs only the file. |
-| `report` | Prints the report for `cmp.json`. `--show-inputs` with `--head` adds per-case details, which carry case data. |
-| `ci` | Runs the dev split on base (`--base-dir`, same relative config path, in a child process) and head (this process), compares, gates, writes `base.json`, `head.json`, `cmp.json`, `report.md` and `report.json` to `--out-dir` (default `.kasauti/out`), prints the text report, appends the markdown to `GITHUB_STEP_SUMMARY` and, with `--comment`, upserts the sticky comment (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, `--pr`). A comment that cannot be posted is a warning and never changes the exit code. |
+| `report` | Prints the report for `cmp.json`. `--show-inputs` with `--head` adds per-case details, which carry case data. `--base` is accepted and not needed: `cmp.json` holds the base side. |
+| `ci` | Runs the dev split on base (`--base-dir`, same relative config path, in a child process) and head (this process), compares, gates, writes `base.json`, `head.json`, `cmp.json`, `report.md` and `report.json` to `--out-dir` (default `.kasauti/out`), prints the text report, appends the markdown to `GITHUB_STEP_SUMMARY` and, with `--comment`, upserts the sticky comment (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, `--pr`). A comment that cannot be posted is a warning and never changes the exit code. `GITHUB_TOKEN`, `ACTIONS_*`, `GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_OUTPUT`, `GITHUB_STATE` and `GITHUB_STEP_SUMMARY` are removed from the environment while targets run and are never given to the base child (`python -P -m kasauti run`, no stdin, killed with its whole process tree after 6 hours). Under `GITHUB_ACTIONS=true` a `warn` verdict prints `::warning title=Kasauti::<first reason>` and `fail` or `error` prints `::error title=Kasauti::<first reason>`; `verdict=<status>` is appended to `GITHUB_OUTPUT` when it was set at start-up. A symlinked `--out-dir`, or a symlinked parent of it inside the working directory, is refused. |
+| `comment` | Posts or updates the sticky comment from an existing `report.md` (repository from `GITHUB_REPOSITORY`, token from `GITHUB_TOKEN`). Reads no run file. Exits 0 with one `warning:` line when the comment cannot be posted. The Action runs `ci --no-comment` and gives the token to this step only. |
 | `perturb` | Writes invariance cases from `--ops` or the suite's `invariance.ops`, to `--out` or the suite's `invariance.cases`. Model-backed ops use `--model` and the key in `--api-key-env`, with variants cached next to the output as `*.variants.jsonl`. |
 | `power` | Per gated metric, the smallest drop the suite would catch 4 times in 5: from the run's trial disagreement with `--run` (two or more trials), else for discordance 0.05, 0.10 and 0.20. |
 | `judge calibrate` | Judges human labels, writes the calibration and prints how firm it is. |
-| `audit` | Scores recorded outputs (`--run`, else it runs the suite) against do-nothing targets and planted faults. Judge checks are left out unless `--include-judge`. Exits 1 when the suite is broken. |
+| `audit` | Scores recorded outputs (`--run`, else it runs the suite with `--trials` and `--cache-dir`) against do-nothing targets and planted faults. Judge checks are left out, and not built for the run, unless `--include-judge`. Prints plain text, or markdown with `--format md`. Exits 1 when the suite is broken. |
 
 **`cmp.json`** (`kasauti.files.ComparisonFile`): `schema_version`, `suite`, `comparison`
 (a `Comparison`), `gate` (the suite's `GateSpec`), `judge_blocking`, `manifests` (`base`
@@ -205,8 +208,22 @@ globs also keys them by its checkout (git commit and location), so base and head
 share outputs. List every behaviour file under `fingerprint`: a change outside the globs
 does not change the key.
 
-**Replay runs.** With `--replay` (the Action's fork path, no secrets) `ci` judges the
-change by base's gate rules when head's differ, and the report says so.
+**Replay runs.** With `--replay` (the Action's fork path, no secrets) `ci` judges head by
+the base config: cases, checks and their params, rubric and calibration files, the
+invariance block, trials and gate all come from base, and head supplies only its target
+spec and the files its fingerprint hashes, which key the cached outputs. No target is
+called. When base has no suite of that name a replay run is `error` (exit 2), never head
+only. Fork verdicts stay advisory: a binding gate needs a required workflow owned by the
+base repository.
+
+**Judge checks.** `api_key_env` may not be `GITHUB_TOKEN` or start with `ACTIONS_`, and
+`base_url` follows the target URL rules (https except loopback, no metadata or
+link-local hosts). Both are checked when the check is built; `run`, `ci` and `audit` also
+refuse an unset key variable before any target call (`validate` does not).
+
+**Git commits in manifests.** `git_sha` is `<sha>+dirty` when files under the config
+directory (outside `.kasauti`) differ from the commit, `GITHUB_SHA` when there is no
+repository, else `unknown`. Git is looked up on absolute `PATH` entries only.
 
 **The shortcut.** `ci` ends as `pass` with "no behaviour files changed", calling no
 target, only when the suite names `fingerprint` globs and the fingerprint, cases hash,

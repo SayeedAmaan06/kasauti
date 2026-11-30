@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -64,7 +63,8 @@ def test_validation_errors_show_locations_only(capsys: pytest.CaptureFixture[str
     ("exc", "text"),
     [
         (KeyError("case-data-key"), "KeyError while reading input"),
-        (UnicodeDecodeError("utf-8", b"secret", 0, 1, "bad"), "UnicodeDecodeError"),
+        (UnicodeDecodeError("utf-8", b"secret", 0, 1, "bad"), "UnicodeDecodeError while reading"),
+        (UnicodeEncodeError("cp1252", "secret", 0, 1, "bad"), "UnicodeEncodeError while writing"),
         (FileNotFoundError(2, "No such file", "x.txt"), "x.txt"),
         (CliError("custom", 1), "custom"),
     ],
@@ -96,7 +96,7 @@ def test_comment_http_failure_is_a_warning(monkeypatch: pytest.MonkeyPatch) -> N
     async def broken(*_a: object, **_k: object) -> None:
         raise httpx.ConnectError("refused")
 
-    monkeypatch.setattr(ci_module, "upsert_comment", broken)
+    monkeypatch.setattr("kasauti.commands_comment.upsert_comment", broken)
     monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
 
     warnings = _comment("body", "toy", "tok", CiOptions(comment=True, pr=3))
@@ -118,11 +118,10 @@ def test_relative_config_must_be_inside_cwd(
 def test_base_run_failure_relays_only_kasauti_lines(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def fake_run(*_a: object, **_k: object) -> subprocess.CompletedProcess[str]:
-        stderr = "target printed PRIVATE DATA\nkasauti: error: no suite named 'toy'\n"
-        return subprocess.CompletedProcess([], 2, "", stderr)
+    def fake_run(*_a: object) -> tuple[int, str]:
+        return 2, "target printed PRIVATE DATA\nkasauti: error: no suite named 'toy'\n"
 
-    monkeypatch.setattr(ci_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(ci_module, "_run_child", fake_run)
 
     with pytest.raises(CliError) as info:
         _run_base(
@@ -141,10 +140,10 @@ def test_base_run_failure_relays_only_kasauti_lines(
 def test_base_run_that_cannot_start_is_an_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def fake_run(*_a: object, **_k: object) -> subprocess.CompletedProcess[str]:
+    def fake_run(*_a: object) -> tuple[int, str]:
         raise OSError("nope")
 
-    monkeypatch.setattr(ci_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(ci_module, "_run_child", fake_run)
 
     with pytest.raises(CliError, match="could not start"):
         _run_base(
@@ -315,3 +314,33 @@ def test_no_arguments_shows_help() -> None:
     result = CliRunner().invoke(app, [])
 
     assert "Usage" in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("flag", "value", "text"),
+    [
+        ("--api-key-env", "GITHUB_TOKEN", "--api-key-env"),
+        ("--api-key-env", "ACTIONS_RUNTIME_TOKEN", "--api-key-env"),
+        ("--base-url", "http://judge.example.com/v1", "--base-url"),
+    ],
+)
+def test_judge_calibrate_refuses_runner_secrets_and_bad_urls(
+    tmp_path: Path, flag: str, value: str, text: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "ghs_should_never_be_used")
+    args = ["judge", "calibrate", "--rubric", "r.yaml", "--labels", "l.csv", "--model", "m"]
+    result = _invoke(*args, "--out", str(tmp_path / "c.json"), flag, value)
+
+    assert result.exit_code == 2
+    assert text in result.stderr
+    assert "ghs_should_never_be_used" not in result.stderr
+
+
+def test_a_warning_is_always_one_line(capsys: pytest.CaptureFixture[str]) -> None:
+    from kasauti.commands_base import warning_line
+
+    warning_line("first\n::add-mask::x\r\nthird")
+
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1
+    assert err.startswith("kasauti: warning: first ::add-mask::x third")
