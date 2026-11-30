@@ -378,3 +378,14 @@ def test_pack_exposes_checks_perturbations_mutators_and_template() -> None:
     for name, mutator in PACK.mutators().items():
         assert mutator.name == name
     assert (PACK.template() / "kasauti.yaml").is_file()
+
+
+def test_image_operator_with_root_resolves_against_the_config_directory(tmp_path: Path) -> None:
+    from kasauti.packs.extraction.perturbations import ImageRotate
+
+    original = ImageRotate()
+    rooted = original.with_root(tmp_path)
+
+    assert rooted.base_dir == tmp_path
+    assert original.base_dir is None
+    assert type(rooted) is ImageRotate
