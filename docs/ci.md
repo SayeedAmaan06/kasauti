@@ -19,7 +19,7 @@ permissions:
   contents: read
 jobs:
   kasauti:
-    uses: SophyXis/kasauti/.github/workflows/gate.yml@<release commit sha> # v0.1.0
+    uses: SayeedAmaan06/kasauti/.github/workflows/gate.yml@<release commit sha> # v0.1.0
     permissions: {contents: read, pull-requests: write}
     with: {suite: support-bot}
     secrets: {OPENAI_API_KEY: "${{ secrets.OPENAI_API_KEY }}"}
@@ -38,7 +38,7 @@ and `kasauti-repository` only if you run a fork of Kasauti.
 To use the Action directly in your own job instead:
 
     - uses: actions/checkout@<sha> # with persist-credentials: false
-    - uses: SophyXis/kasauti@<release commit sha> # v0.1.0
+    - uses: SayeedAmaan06/kasauti@<release commit sha> # v0.1.0
       with:
         suite: support-bot
 
