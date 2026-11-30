@@ -7,17 +7,19 @@ per problem on stderr. No command prints a case input or a model output unless
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from kasauti import commands_tools
+from kasauti import aggregate, commands_comment, commands_tools
 from kasauti.ci import CiOptions, run_ci_job
-from kasauti.commands_base import guarded, setup_logging, warning_line
+from kasauti.commands_base import guarded, setup_logging, utf8_streams, warning_line
+from kasauti.commands_comment import workflow_annotation
 from kasauti.commands_report import case_details, compare_runs, render_reports
 from kasauti.files import CliError, ComparisonFile, read_comparison, read_run, write_model
-from kasauti.models import EXIT_ERROR, EXIT_OK, Split
+from kasauti.models import EXIT_ERROR, EXIT_OK, RunResult, Split
 from kasauti.pipeline import run_once
 from kasauti.report.text import render_text
 from kasauti.wiring import find_suite, load_project
@@ -45,6 +47,7 @@ def main(
     verbose: Annotated[bool, typer.Option("-v", "--verbose", help="Debug logging.")] = False,
 ) -> None:
     """An eval harness with a statistically honest CI gate."""
+    utf8_streams()
     setup_logging(verbose)
 
 
@@ -73,18 +76,27 @@ def run(
     )
     write_model(out, result)
     errored = sum(o.error is not None for o in result.outputs)
-    total = len(result.outputs)
     typer.echo(
-        f"suite {suite}: {total} output(s), {errored} errored, "
+        f"suite {suite}: {len(result.outputs)} output(s), {errored} errored, "
         f"{sum(o.cached for o in result.outputs)} from cache; wrote {out}"
     )
     loaded, _ = load_project(config)
-    limit = find_suite(loaded, suite).gate.max_error_rate
-    if total and errored / total > limit:
-        raise CliError(
-            f"error rate {errored / total:.1%} is above max_error_rate {limit:.1%}; "
-            "the run file was written, but this run cannot be trusted"
-        )
+    problem = run_error_problem(result, find_suite(loaded, suite).gate.max_error_rate)
+    if problem is not None:
+        raise CliError(problem)
+
+
+def run_error_problem(result: RunResult, limit: float) -> str | None:
+    """Why a run cannot be trusted (its error rate, as the gate counts it), or None."""
+    if not result.outputs:
+        return None
+    rate = aggregate.error_rate(result)
+    if rate <= limit:
+        return None
+    return (
+        f"error rate {rate:.1%} is above max_error_rate {limit:.1%}; "
+        "the run file was written, but this run cannot be trusted"
+    )
 
 
 @app.command()
@@ -134,7 +146,7 @@ def report(
     *,
     comparison: Annotated[Path, typer.Option("--comparison", help="cmp.json to render.")],
     fmt: Annotated[str, typer.Option("--format", help="md or json.")] = "md",
-    base: Annotated[Path | None, typer.Option("--base", help="Base run file.")] = None,
+    base: Annotated[Path | None, typer.Option("--base", help="Accepted; not needed.")] = None,
     head: Annotated[Path | None, typer.Option("--head", help="Head run file.")] = None,
     show_inputs: Annotated[bool, typer.Option("--show-inputs")] = False,
     config: ConfigOpt = DEFAULT_CONFIG,  # frozen flag: the file is enough
@@ -142,9 +154,7 @@ def report(
     """Print the report for cmp.json as markdown or JSON."""
     if fmt not in ("md", "json"):
         raise CliError("--format must be md or json")
-    file = _matching(comparison, None)
-    if base is not None:
-        read_run(base)  # checked for a readable file; the comparison already holds base
+    file = _matching(comparison, None)  # --base is accepted but unused: cmp.json holds base
     details = case_details(read_run(head), None) if head is not None and show_inputs else None
     _, md, js = render_reports(file, show_inputs=show_inputs, details=details)
     typer.echo(md if fmt == "md" else js, nl=False)
@@ -181,11 +191,15 @@ def ci(
     )
     outcome = run_ci_job(config, suite, base_dir, options)
     typer.echo(outcome.text, nl=False)
+    annotation = workflow_annotation(outcome.verdict)
+    if annotation is not None and os.environ.get("GITHUB_ACTIONS") == "true":
+        typer.echo(annotation)
     for warning in outcome.warnings:
         warning_line(warning)
     raise typer.Exit(outcome.verdict.exit_code)
 
 
 commands_tools.register(app)
+commands_comment.register(app)
 
 __all__ = ["EXIT_ERROR", "EXIT_OK", "app"]
