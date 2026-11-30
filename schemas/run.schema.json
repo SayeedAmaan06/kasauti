@@ -2,7 +2,7 @@
   "$defs": {
     "Calibration": {
       "additionalProperties": false,
-      "description": "A judge measured against human labels.\n\n``q1`` is sensitivity (judge says yes when the human says yes) on ``n1``\npositive labels; ``q0`` is specificity on ``n0`` negative labels.",
+      "description": "A judge measured against human labels.\n\n``q1`` is sensitivity (judge says yes when the human says yes) on ``n1``\npositive labels; ``q0`` is specificity on ``n0`` negative labels.\n``threshold`` is the share of criteria that had to pass for the judge to\nsay yes while it was measured; a check run at another threshold makes a\ndifferent decision, which this calibration does not cover.",
       "properties": {
         "model": {
           "title": "Model",
@@ -27,6 +27,11 @@
         "rubric_hash": {
           "title": "Rubric Hash",
           "type": "string"
+        },
+        "threshold": {
+          "default": 1.0,
+          "title": "Threshold",
+          "type": "number"
         }
       },
       "required": [
@@ -316,6 +321,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "clusters": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Clusters",
+      "type": "object"
+    },
     "manifest": {
       "$ref": "#/$defs/RunManifest"
     },
