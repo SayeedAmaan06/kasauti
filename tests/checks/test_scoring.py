@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from kasauti.checks.registry import build_check
-from kasauti.checks.scoring import score_outputs
+from kasauti.checks.scoring import applicable_checks, score_outputs
 from kasauti.models import Case, CaseOutput, CheckResult, CheckSpec
 
 
@@ -62,6 +62,38 @@ async def test_score_outputs_contains_a_raising_non_core_check() -> None:
     broken = score.results[1]
     assert broken.error == "check raised RuntimeError"
     assert broken.metric == "judged"
+
+
+class RaisingAppliesCheck(RaisingCheck):
+    name = "bad_applies"
+    metric = "bad"
+
+    def applies(self, case: Case) -> bool:
+        raise KeyError("customer secret")
+
+
+async def test_raising_applies_is_an_error_for_that_check_only() -> None:
+    cases = [Case(id="t1", input={}, expected={"answer": 3})]
+    outputs = [CaseOutput(case_id="t1", trial=0, output={"answer": 3})]
+    [score] = await score_outputs(cases, outputs, [RaisingAppliesCheck(), *_checks()])
+    assert [(r.check, r.passed) for r in score.results] == [
+        ("bad_applies", False),
+        ("equals", True),
+    ]
+    broken = score.results[0]
+    assert broken.error == "applies raised KeyError"
+    assert broken.metric == "bad"
+
+
+def test_applicable_checks() -> None:
+    checks = _checks()
+    safety = Case(id="s1", input={}, tags=["safety"], tier="safety")
+    unchecked = Case(id="s2", input={}, tier="safety")
+    assert [c.name for c in applicable_checks(safety, checks)] == ["must_not_claim"]
+    assert applicable_checks(unchecked, checks) == []
+    # A check whose applies raises still produces a result (an error), so it counts.
+    raising = RaisingAppliesCheck()
+    assert applicable_checks(unchecked, [raising]) == [raising]
 
 
 async def test_score_outputs_empty() -> None:

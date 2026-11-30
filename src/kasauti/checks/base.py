@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Mapping
+from difflib import get_close_matches
+from pathlib import Path
 from typing import Any, ClassVar
 
 from kasauti.models import Case, CaseOutput, CheckResult, CheckSpec
@@ -33,17 +36,71 @@ class ExpectedMissing(Exception):
         self.path = path
 
 
+TOP_LEVEL_KEYS: tuple[str, ...] = ("check", "metric", "field", "tags")
+# How alike a param name must be to a valid key to be reported as its typo.
+NEAR_MISS_CUTOFF = 0.8
+
+
+def nearest_key(key: str, valid: list[str]) -> str | None:
+    """The valid key ``key`` most likely misspells, or ``None``."""
+    matches = get_close_matches(key, valid, n=1, cutoff=NEAR_MISS_CUTOFF)
+    return matches[0] if matches else None
+
+
+def reject_top_level_near_misses(check: str, params: Mapping[str, Any]) -> None:
+    """``ValueError`` for a param such as ``feild`` that misspells a top-level key."""
+    for key in params:
+        nearest = nearest_key(key, list(TOP_LEVEL_KEYS))
+        if nearest is not None:
+            raise ValueError(f"{check}: unknown param {key!r}; did you mean {nearest!r}?")
+
+
+def validate_param_keys(
+    check: str, params: Mapping[str, Any], required: frozenset[str], optional: frozenset[str]
+) -> None:
+    """``ValueError`` for an unknown param (naming the nearest valid key) or a missing one."""
+    accepted = required | optional
+    for key in params:
+        if key in accepted:
+            continue
+        nearest = nearest_key(key, sorted(accepted) + list(TOP_LEVEL_KEYS))
+        hint = f"did you mean {nearest!r}?" if nearest else _accepted_hint(accepted)
+        raise ValueError(f"{check}: unknown param {key!r}; {hint}")
+    missing = sorted(required - set(params))
+    if missing:
+        raise ValueError(f"{check}: needs param {missing[0]!r}")
+
+
+def _accepted_hint(accepted: frozenset[str]) -> str:
+    return f"accepted: {', '.join(sorted(accepted))}" if accepted else "it accepts no params"
+
+
+class CheckError(Exception):
+    """Raised in ``_score`` with a message free of case data; becomes ``CheckResult.error``."""
+
+
 class BaseCheck:
-    """Base for the core checks. Subclasses set ``name`` and implement ``_score``."""
+    """Base for the core checks. Subclasses set ``name`` and implement ``_score``.
+
+    Each subclass declares the params it accepts in ``required_params`` and
+    ``optional_params``; any other key is rejected when the check is built.
+    """
 
     name: str = ""  # the check name; a plain attribute to satisfy the Check protocol
-    # True when the check compares against ``case.expected[field]``.
+    # True when the check compares against ``case.expected[field]``; adds the ``value`` param.
     uses_expected: ClassVar[bool] = False
+    # True for a check that passes when its field is absent: nothing there to object to.
+    passes_when_absent: ClassVar[bool] = False
+    required_params: ClassVar[frozenset[str]] = frozenset()
+    optional_params: ClassVar[frozenset[str]] = frozenset()
 
-    def __init__(self, spec: CheckSpec) -> None:
+    def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        optional = self.optional_params | ({"value"} if self.uses_expected else set())
+        validate_param_keys(self.name, spec.params, self.required_params, optional)
         self.spec = spec
         self.metric = spec.metric_name
         self.params = spec.params
+        self.root = root
 
     def applies(self, case: Case) -> bool:
         if self.spec.tags and not set(self.spec.tags) & set(case.tags):
@@ -58,13 +115,21 @@ class BaseCheck:
         try:
             return await self._score(case, out)
         except FieldMissing as missing:
-            return self.result(0.0, f"field {missing.path!r} missing from output")
+            return self._field_missing(missing.path)
         except ExpectedMissing as missing:
             return self.error(f"field {missing.path!r} missing from the case's expected values")
+        except CheckError as broken:
+            return self.error(str(broken))
         except Exception as exc:
             # Exception text may quote case data, so only the type is reported.
             logger.warning("check %s raised %s", self.name, type(exc).__name__)
             return self.error(f"check raised {type(exc).__name__}")
+
+    def _field_missing(self, path: str) -> CheckResult:
+        """A field absent from the output: 0 with a detail line, or a pass for negative checks."""
+        if self.passes_when_absent:
+            return self.result(1.0, f"field {path!r} absent from output; nothing to check")
+        return self.result(0.0, f"field {path!r} missing from output")
 
     async def _score(self, case: Case, out: CaseOutput) -> CheckResult:
         raise NotImplementedError

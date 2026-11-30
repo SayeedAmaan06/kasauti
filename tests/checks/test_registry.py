@@ -22,6 +22,7 @@ CORE = {
     "max_steps",
     "text_never_sent",
     "silent_error",
+    "brier",
 }
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -22,9 +23,10 @@ class JsonSchema(BaseCheck):
     """Output (or ``field``) validates against the JSON Schema in ``schema``."""
 
     name = "json_schema"
+    required_params = frozenset({"schema"})
 
-    def __init__(self, spec: CheckSpec) -> None:
-        super().__init__(spec)
+    def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        super().__init__(spec, root=root)
         schema: Any = self.params.get("schema")
         if not isinstance(schema, dict):
             raise ValueError(f"{self.name}: needs a 'schema' object")

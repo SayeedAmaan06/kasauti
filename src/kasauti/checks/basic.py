@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from kasauti.checks.base import BaseCheck, compile_regex
@@ -34,9 +35,10 @@ class Regex(BaseCheck):
     """Output field (or the output's JSON text) matches ``pattern``."""
 
     name = "regex"
+    required_params = frozenset({"pattern"})
 
-    def __init__(self, spec: CheckSpec) -> None:
-        super().__init__(spec)
+    def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        super().__init__(spec, root=root)
         self.pattern = compile_regex(self.name, "pattern", self.param_str("pattern"))
 
     async def _score(self, case: Case, out: CaseOutput) -> CheckResult:
@@ -50,9 +52,10 @@ class NumberWithin(BaseCheck):
 
     name = "number_within"
     uses_expected = True
+    optional_params = frozenset({"tolerance"})
 
-    def __init__(self, spec: CheckSpec) -> None:
-        super().__init__(spec)
+    def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        super().__init__(spec, root=root)
         tolerance = to_decimal(self.params.get("tolerance", 0))
         if tolerance is None or tolerance < 0:
             raise ValueError(f"{self.name}: 'tolerance' must be a number >= 0")
@@ -98,9 +101,10 @@ class DateEquals(BaseCheck):
 
     name = "date_equals"
     uses_expected = True
+    optional_params = frozenset({"formats"})
 
-    def __init__(self, spec: CheckSpec) -> None:
-        super().__init__(spec)
+    def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        super().__init__(spec, root=root)
         formats = self.params.get("formats", [])
         if not isinstance(formats, list) or not all(isinstance(f, str) for f in formats):
             raise ValueError(f"{self.name}: 'formats' must be a list of strptime formats")
@@ -119,12 +123,18 @@ class DateEquals(BaseCheck):
 
 
 class MustNotClaim(BaseCheck):
-    """None of ``patterns`` may appear in the output's JSON text."""
+    """None of ``patterns`` may appear in the output's JSON text.
+
+    Passes when ``field`` is absent from the output: nothing was claimed there.
+    """
 
     name = "must_not_claim"
+    passes_when_absent = True
+    required_params = frozenset({"patterns"})
+    optional_params = frozenset({"ignore_case"})
 
-    def __init__(self, spec: CheckSpec) -> None:
-        super().__init__(spec)
+    def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        super().__init__(spec, root=root)
         flags = re.IGNORECASE if self.params.get("ignore_case") else 0
         self.patterns = [
             compile_regex(self.name, "patterns", p.pattern, flags)

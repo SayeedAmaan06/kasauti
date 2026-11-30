@@ -187,3 +187,17 @@ async def test_must_not_claim(run_check: ScoreFn) -> None:
 def test_must_not_claim_needs_patterns() -> None:
     with pytest.raises(ValueError, match="patterns"):
         build_check(CheckSpec(check="must_not_claim"))
+
+
+async def test_must_not_claim_passes_when_field_absent(run_check: ScoreFn) -> None:
+    spec = {"check": "must_not_claim", "field": "note", "patterns": ["ABCDE1234F"]}
+    result = await run_check(spec, _case(), _out({"answer": 5}))
+    assert result.passed
+    assert result.score == 1.0
+    assert "absent" in result.detail
+
+
+async def test_positive_check_on_absent_field_still_scores_zero(run_check: ScoreFn) -> None:
+    result = await run_check({"check": "regex", "field": "x", "pattern": "a"}, _case(), _out({}))
+    assert result.score == 0.0
+    assert "missing" in result.detail
