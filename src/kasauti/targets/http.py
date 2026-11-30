@@ -48,7 +48,9 @@ class HttpTarget:
         self._spec = spec
         self._url = spec.url or ""
         self._owns_client = client is None
-        self._client = client or httpx.AsyncClient()
+        # trust_env=False: proxy and CA variables, and .netrc, must not redirect a request
+        # that carries the API key.
+        self._client = client or httpx.AsyncClient(trust_env=False)
         self._sleep = sleep
 
     async def call(self, case: Case, trial: int) -> CaseOutput:
