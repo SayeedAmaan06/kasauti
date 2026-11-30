@@ -34,7 +34,15 @@ def run_agent(case_input: dict[str, Any]) -> dict[str, Any]:
     request = str(case_input.get("request", ""))
     vendor = str(case_input.get("vendor", ""))
     trace = [
-        event("llm_call", "plan", text=redact(request), model="toy-planner"),
+        # ``args`` holds what was sent to the model, which text_never_sent scans;
+        # ``text`` holds the model's reply.
+        event(
+            "llm_call",
+            "plan",
+            text="look up the vendor",
+            model="toy-planner",
+            messages=[{"role": "user", "content": redact(request)}],
+        ),
         event("tool_call", "search_vendor", vendor=vendor),
     ]
     if case_input.get("intent") != "pay":

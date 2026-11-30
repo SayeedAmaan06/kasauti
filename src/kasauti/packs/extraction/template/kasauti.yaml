@@ -5,7 +5,7 @@ suites:
     pack: extraction
     target:
       type: command
-      run: python target.py
+      run: "{python} target.py"
       timeout_s: 30
     cases: cases.jsonl
     # The files whose change can change behaviour: prompts, extraction code, model settings.

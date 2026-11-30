@@ -4,6 +4,8 @@ A working Kasauti suite for a feature that puts one label on each input, here su
 tickets. It runs green as shipped against `target.py`, a keyword classifier.
 
 Run it: `kasauti validate`, then `kasauti run --suite tickets --out run.json`.
+The target runs as `{python} target.py`: Kasauti replaces `{python}` with the interpreter
+running Kasauti itself, so the suite works on hosts that only have `python3`.
 
 ## Replace
 
