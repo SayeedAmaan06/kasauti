@@ -334,7 +334,9 @@ class GateSpec(Model):
     seed: int = 0
     draws: int = 20000
     # A drop blocks when P(head is worse) reaches this, after the Holm step-down.
-    p_threshold: float = 0.95
+    # 0.97 is the smallest value at which the simulation study (sim/results.md) measured a
+    # wrong block in at most 5% of no-change runs, for 30 to 300 cases and 1 to 20 metrics.
+    p_threshold: float = 0.97
     # Below this many shared units the comparison rule is skipped.
     min_shared_cases: int = 20
 
