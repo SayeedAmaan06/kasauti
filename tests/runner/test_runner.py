@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import threading
 from pathlib import Path
 
 import pytest
@@ -108,6 +109,94 @@ async def test_custom_target_envelope_is_unwrapped() -> None:
     outs = await _run(Wrapped())
     assert outs[0].output == {"v": 1}
     assert outs[0].cost_usd == 0.5
+
+
+async def test_cache_hit_recorded_for_another_trial_is_ignored(tmp_path: Path) -> None:
+    cache = Cache(tmp_path)
+    cache.put(cache_key("fp", CASES[0], 0), CaseOutput(case_id="c0", trial=1, output="stale"))
+    target = FakeTarget()
+    outs = await run_suite(
+        SUITE,
+        CASES[:1],
+        target,
+        trials=1,
+        concurrency=1,
+        cache=cache,
+        replay=False,
+        fingerprint="fp",
+    )
+    assert target.calls == 1
+    assert outs[0].output == {"i": 0, "t": 0}
+    assert outs[0].cached is False
+
+
+async def test_envelope_survives_a_cache_round_trip(tmp_path: Path) -> None:
+    class Wrapped(FakeTarget):
+        async def call(self, case: Case, trial: int) -> CaseOutput:
+            self.calls += 1
+            envelope = {"trace": [{"kind": "tool_call", "name": "lookup"}], "cost_usd": 0.25}
+            return CaseOutput(case_id=case.id, trial=trial, output={"v": 1, "_kasauti": envelope})
+
+    cache = Cache(tmp_path)
+    first = await run_suite(
+        SUITE,
+        CASES[:1],
+        Wrapped(),
+        trials=1,
+        concurrency=1,
+        cache=cache,
+        replay=False,
+        fingerprint="fp",
+    )
+    replayed = await run_suite(
+        SUITE,
+        CASES[:1],
+        Wrapped(),
+        trials=1,
+        concurrency=1,
+        cache=cache,
+        replay=True,
+        fingerprint="fp",
+    )
+    for out in (first[0], replayed[0]):
+        assert out.output == {"v": 1}
+        assert out.cost_usd == 0.25
+        assert [e.name for e in out.trace] == ["lookup"]
+    assert replayed[0].cached is True
+
+
+async def test_one_broken_job_does_not_lose_the_others(tmp_path: Path) -> None:
+    bad_key = cache_key("fp", CASES[2], 0)
+
+    class Flaky(Cache):
+        def get(self, key: str) -> CaseOutput | None:
+            if key == bad_key:
+                raise RuntimeError("secret detail")
+            return super().get(key)
+
+    outs = await _run(FakeTarget(), cache=Flaky(tmp_path), fingerprint="fp")
+    assert len(outs) == len(CASES)
+    assert outs[2].error == "runner failed on this case: RuntimeError"
+    assert outs[2].output is None
+    assert all(o.error is None for i, o in enumerate(outs) if i != 2)
+
+
+async def test_cache_io_runs_off_the_event_loop(tmp_path: Path) -> None:
+    loop_thread = threading.get_ident()
+    seen: list[int] = []
+
+    class Spy(Cache):
+        def get(self, key: str) -> CaseOutput | None:
+            seen.append(threading.get_ident())
+            return super().get(key)
+
+        def put(self, key: str, out: CaseOutput) -> None:
+            seen.append(threading.get_ident())
+            super().put(key, out)
+
+    await _run(FakeTarget(), cache=Spy(tmp_path), fingerprint="fp")
+    assert seen
+    assert loop_thread not in seen
 
 
 async def test_rejects_bad_arguments() -> None:
