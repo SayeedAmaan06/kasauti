@@ -1,0 +1,616 @@
+{
+  "kasauti_version": "0.1.0",
+  "surface": {
+    "constants": {
+      "COST_METRIC": "cost_usd",
+      "EXIT_ERROR": 2,
+      "EXIT_FAIL": 1,
+      "EXIT_OK": 0,
+      "LATENCY_METRIC": "latency_ms",
+      "LOWER_IS_BETTER": [
+        "cost_usd",
+        "latency_ms"
+      ],
+      "MetricKind": [
+        "binary",
+        "graded"
+      ],
+      "SCHEMA_VERSION": 1,
+      "Split": [
+        "dev",
+        "holdout"
+      ],
+      "Status": [
+        "error",
+        "fail",
+        "pass",
+        "warn"
+      ],
+      "TargetType": [
+        "command",
+        "http",
+        "openai",
+        "python"
+      ],
+      "Tier": [
+        "quality",
+        "safety"
+      ],
+      "TraceKind": [
+        "approval",
+        "llm_call",
+        "tool_call",
+        "write"
+      ]
+    },
+    "models": {
+      "Calibration": {
+        "fields": {
+          "model": {
+            "required": true,
+            "type": "str"
+          },
+          "n0": {
+            "required": true,
+            "type": "int"
+          },
+          "n1": {
+            "required": true,
+            "type": "int"
+          },
+          "q0": {
+            "required": true,
+            "type": "float"
+          },
+          "q1": {
+            "required": true,
+            "type": "float"
+          },
+          "rubric_hash": {
+            "required": true,
+            "type": "str"
+          }
+        }
+      },
+      "Case": {
+        "fields": {
+          "cluster": {
+            "required": false,
+            "type": "str | None"
+          },
+          "derived_from": {
+            "required": false,
+            "type": "str | None"
+          },
+          "expected": {
+            "required": false,
+            "type": "dict[str, Any]"
+          },
+          "id": {
+            "required": true,
+            "type": "str"
+          },
+          "input": {
+            "required": true,
+            "type": "dict[str, Any]"
+          },
+          "split": {
+            "required": false,
+            "type": "Literal['dev', 'holdout']"
+          },
+          "tags": {
+            "required": false,
+            "type": "list[str]"
+          },
+          "tier": {
+            "required": false,
+            "type": "Literal['quality', 'safety']"
+          }
+        }
+      },
+      "CaseOutput": {
+        "fields": {
+          "cached": {
+            "required": false,
+            "type": "bool"
+          },
+          "case_id": {
+            "required": true,
+            "type": "str"
+          },
+          "cost_usd": {
+            "required": false,
+            "type": "float"
+          },
+          "error": {
+            "required": false,
+            "type": "str | None"
+          },
+          "latency_ms": {
+            "required": false,
+            "type": "float"
+          },
+          "output": {
+            "required": false,
+            "type": "Any"
+          },
+          "trace": {
+            "required": false,
+            "type": "list[TraceEvent]"
+          },
+          "trial": {
+            "required": true,
+            "type": "int"
+          }
+        }
+      },
+      "CaseScore": {
+        "fields": {
+          "case_id": {
+            "required": true,
+            "type": "str"
+          },
+          "results": {
+            "required": true,
+            "type": "list[CheckResult]"
+          },
+          "tier": {
+            "required": true,
+            "type": "Literal['quality', 'safety']"
+          },
+          "trial": {
+            "required": true,
+            "type": "int"
+          }
+        }
+      },
+      "CheckResult": {
+        "fields": {
+          "check": {
+            "required": true,
+            "type": "str"
+          },
+          "detail": {
+            "required": false,
+            "type": "str"
+          },
+          "error": {
+            "required": false,
+            "type": "str | None"
+          },
+          "metric": {
+            "required": true,
+            "type": "str"
+          },
+          "passed": {
+            "required": true,
+            "type": "bool"
+          },
+          "score": {
+            "required": true,
+            "type": "float"
+          }
+        }
+      },
+      "CheckSpec": {
+        "fields": {
+          "check": {
+            "required": true,
+            "type": "str"
+          },
+          "field": {
+            "required": false,
+            "type": "str | None"
+          },
+          "metric": {
+            "required": false,
+            "type": "str | None"
+          },
+          "params": {
+            "required": false,
+            "type": "dict[str, Any]"
+          },
+          "tags": {
+            "required": false,
+            "type": "list[str]"
+          }
+        }
+      },
+      "Comparison": {
+        "fields": {
+          "added": {
+            "required": false,
+            "type": "list[str]"
+          },
+          "deltas": {
+            "required": true,
+            "type": "list[MetricDelta]"
+          },
+          "error_rate": {
+            "required": false,
+            "type": "float"
+          },
+          "notes": {
+            "required": false,
+            "type": "list[str]"
+          },
+          "removed": {
+            "required": false,
+            "type": "list[str]"
+          },
+          "safety_failures": {
+            "required": false,
+            "type": "list[str]"
+          }
+        }
+      },
+      "GateSpec": {
+        "fields": {
+          "draws": {
+            "required": false,
+            "type": "int"
+          },
+          "max_error_rate": {
+            "required": false,
+            "type": "float"
+          },
+          "metrics": {
+            "required": false,
+            "type": "dict[str, MetricGate]"
+          },
+          "min_shared_cases": {
+            "required": false,
+            "type": "int"
+          },
+          "on_inconclusive": {
+            "required": false,
+            "type": "Literal['warn', 'fail']"
+          },
+          "p_threshold": {
+            "required": false,
+            "type": "float"
+          },
+          "seed": {
+            "required": false,
+            "type": "int"
+          }
+        }
+      },
+      "KasautiConfig": {
+        "fields": {
+          "schema_version": {
+            "required": false,
+            "type": "int"
+          },
+          "suites": {
+            "required": true,
+            "type": "list[SuiteConfig]"
+          }
+        }
+      },
+      "MetricDelta": {
+        "fields": {
+          "base": {
+            "required": true,
+            "type": "float"
+          },
+          "corrected": {
+            "required": false,
+            "type": "bool"
+          },
+          "delta": {
+            "required": true,
+            "type": "float"
+          },
+          "detectable_drop": {
+            "required": false,
+            "type": "float | None"
+          },
+          "flipped_to_fail": {
+            "required": false,
+            "type": "list[str]"
+          },
+          "flipped_to_pass": {
+            "required": false,
+            "type": "list[str]"
+          },
+          "head": {
+            "required": true,
+            "type": "float"
+          },
+          "high": {
+            "required": true,
+            "type": "float"
+          },
+          "kind": {
+            "required": true,
+            "type": "Literal['binary', 'graded']"
+          },
+          "low": {
+            "required": true,
+            "type": "float"
+          },
+          "metric": {
+            "required": true,
+            "type": "str"
+          },
+          "n": {
+            "required": true,
+            "type": "int"
+          },
+          "p_worse": {
+            "required": true,
+            "type": "float"
+          },
+          "pass_k": {
+            "required": false,
+            "type": "float | None"
+          },
+          "skipped_reason": {
+            "required": false,
+            "type": "str | None"
+          }
+        }
+      },
+      "MetricGate": {
+        "fields": {
+          "max": {
+            "required": false,
+            "type": "float | None"
+          },
+          "max_drop": {
+            "required": false,
+            "type": "float | None"
+          },
+          "max_rise": {
+            "required": false,
+            "type": "float | None"
+          },
+          "min": {
+            "required": false,
+            "type": "float | None"
+          }
+        }
+      },
+      "RunManifest": {
+        "fields": {
+          "calibrations": {
+            "required": false,
+            "type": "dict[str, Calibration]"
+          },
+          "cases_hash": {
+            "required": true,
+            "type": "str"
+          },
+          "git_sha": {
+            "required": true,
+            "type": "str"
+          },
+          "judge_metrics": {
+            "required": false,
+            "type": "list[str]"
+          },
+          "kasauti_version": {
+            "required": true,
+            "type": "str"
+          },
+          "models": {
+            "required": false,
+            "type": "dict[str, str]"
+          },
+          "rubric_hashes": {
+            "required": false,
+            "type": "dict[str, str]"
+          },
+          "schema_version": {
+            "required": false,
+            "type": "int"
+          },
+          "seed": {
+            "required": true,
+            "type": "int"
+          },
+          "split": {
+            "required": true,
+            "type": "Literal['dev', 'holdout']"
+          },
+          "started_at": {
+            "required": true,
+            "type": "datetime"
+          },
+          "suite": {
+            "required": true,
+            "type": "str"
+          },
+          "target_fingerprint": {
+            "required": true,
+            "type": "str"
+          },
+          "trials": {
+            "required": false,
+            "type": "int"
+          }
+        }
+      },
+      "RunResult": {
+        "fields": {
+          "manifest": {
+            "required": true,
+            "type": "RunManifest"
+          },
+          "outputs": {
+            "required": true,
+            "type": "list[CaseOutput]"
+          },
+          "scores": {
+            "required": true,
+            "type": "list[CaseScore]"
+          }
+        }
+      },
+      "SuiteConfig": {
+        "fields": {
+          "cases": {
+            "required": true,
+            "type": "str"
+          },
+          "checks": {
+            "required": false,
+            "type": "list[CheckSpec]"
+          },
+          "fingerprint": {
+            "required": false,
+            "type": "list[str]"
+          },
+          "gate": {
+            "required": false,
+            "type": "GateSpec"
+          },
+          "name": {
+            "required": true,
+            "type": "str"
+          },
+          "pack": {
+            "required": false,
+            "type": "str | None"
+          },
+          "target": {
+            "required": true,
+            "type": "TargetSpec"
+          },
+          "trials": {
+            "required": false,
+            "type": "int"
+          }
+        }
+      },
+      "TargetSpec": {
+        "fields": {
+          "api_key_env": {
+            "required": false,
+            "type": "str | None"
+          },
+          "concurrency": {
+            "required": false,
+            "type": "int"
+          },
+          "env": {
+            "required": false,
+            "type": "list[str]"
+          },
+          "function": {
+            "required": false,
+            "type": "str | None"
+          },
+          "headers": {
+            "required": false,
+            "type": "dict[str, str]"
+          },
+          "model": {
+            "required": false,
+            "type": "str | None"
+          },
+          "retries": {
+            "required": false,
+            "type": "int"
+          },
+          "run": {
+            "required": false,
+            "type": "str | None"
+          },
+          "system": {
+            "required": false,
+            "type": "str | None"
+          },
+          "timeout_s": {
+            "required": false,
+            "type": "float"
+          },
+          "type": {
+            "required": true,
+            "type": "Literal['command', 'http', 'python', 'openai']"
+          },
+          "url": {
+            "required": false,
+            "type": "str | None"
+          }
+        }
+      },
+      "TraceEvent": {
+        "fields": {
+          "args": {
+            "required": false,
+            "type": "dict[str, Any]"
+          },
+          "attrs": {
+            "required": false,
+            "type": "dict[str, Any]"
+          },
+          "kind": {
+            "required": true,
+            "type": "Literal['llm_call', 'tool_call', 'approval', 'write']"
+          },
+          "name": {
+            "required": true,
+            "type": "str"
+          },
+          "text": {
+            "required": false,
+            "type": "str"
+          }
+        }
+      },
+      "Verdict": {
+        "fields": {
+          "exit_code": {
+            "required": true,
+            "type": "int"
+          },
+          "reasons": {
+            "required": true,
+            "type": "list[str]"
+          },
+          "status": {
+            "required": true,
+            "type": "Literal['pass', 'warn', 'fail', 'error']"
+          }
+        }
+      }
+    },
+    "otel": {
+      "OTEL_GENAI_SCHEMA_URL": "https://opentelemetry.io/schemas/semconv-genai-dev/0.1.0-dev",
+      "OTEL_GENAI_SEMCONV_VERSION": "0.1.0",
+      "to_otel": "def to_otel(event: 'TraceEvent', *, include_content: 'bool' = False) -> 'dict[str, Any]'"
+    },
+    "protocols": {
+      "Check": {
+        "applies": "def applies(self, case: 'Case') -> 'bool'",
+        "metric": "attribute: str",
+        "name": "attribute: str",
+        "score": "async def score(self, case: 'Case', out: 'CaseOutput') -> 'CheckResult'"
+      },
+      "ModelClient": {
+        "complete": "async def complete(self, model: 'str', system: 'str', user: 'str', *, json_schema: 'dict[str, Any] | None' = None) -> 'str'"
+      },
+      "Mutator": {
+        "apply": "def apply(self, out: 'CaseOutput', rng: 'random.Random') -> 'CaseOutput'",
+        "name": "attribute: str"
+      },
+      "Pack": {
+        "checks": "def checks(self) -> 'dict[str, type[Check]]'",
+        "mutators": "def mutators(self) -> 'dict[str, Mutator]'",
+        "name": "attribute: str",
+        "perturbations": "def perturbations(self) -> 'dict[str, Perturbation]'",
+        "template": "def template(self) -> 'Path'"
+      },
+      "Perturbation": {
+        "apply": "def apply(self, case: 'Case', rng: 'random.Random') -> 'Case | None'",
+        "name": "attribute: str"
+      },
+      "Target": {
+        "aclose": "async def aclose(self) -> 'None'",
+        "call": "async def call(self, case: 'Case', trial: 'int') -> 'CaseOutput'"
+      }
+    }
+  }
+}

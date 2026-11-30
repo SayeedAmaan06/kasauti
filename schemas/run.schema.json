@@ -1,0 +1,344 @@
+{
+  "$defs": {
+    "Calibration": {
+      "additionalProperties": false,
+      "description": "A judge measured against human labels.\n\n``q1`` is sensitivity (judge says yes when the human says yes) on ``n1``\npositive labels; ``q0`` is specificity on ``n0`` negative labels.",
+      "properties": {
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "n0": {
+          "title": "N0",
+          "type": "integer"
+        },
+        "n1": {
+          "title": "N1",
+          "type": "integer"
+        },
+        "q0": {
+          "title": "Q0",
+          "type": "number"
+        },
+        "q1": {
+          "title": "Q1",
+          "type": "number"
+        },
+        "rubric_hash": {
+          "title": "Rubric Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "q0",
+        "q1",
+        "n0",
+        "n1",
+        "rubric_hash",
+        "model"
+      ],
+      "title": "Calibration",
+      "type": "object"
+    },
+    "CaseOutput": {
+      "additionalProperties": false,
+      "properties": {
+        "cached": {
+          "default": false,
+          "title": "Cached",
+          "type": "boolean"
+        },
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "cost_usd": {
+          "default": 0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "latency_ms": {
+          "default": 0,
+          "title": "Latency Ms",
+          "type": "number"
+        },
+        "output": {
+          "default": null,
+          "title": "Output"
+        },
+        "trace": {
+          "items": {
+            "$ref": "#/$defs/TraceEvent"
+          },
+          "title": "Trace",
+          "type": "array"
+        },
+        "trial": {
+          "title": "Trial",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "case_id",
+        "trial"
+      ],
+      "title": "CaseOutput",
+      "type": "object"
+    },
+    "CaseScore": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "title": "Case Id",
+          "type": "string"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/CheckResult"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "tier": {
+          "enum": [
+            "quality",
+            "safety"
+          ],
+          "title": "Tier",
+          "type": "string"
+        },
+        "trial": {
+          "title": "Trial",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "case_id",
+        "trial",
+        "tier",
+        "results"
+      ],
+      "title": "CaseScore",
+      "type": "object"
+    },
+    "CheckResult": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "title": "Check",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "check",
+        "metric",
+        "score",
+        "passed"
+      ],
+      "title": "CheckResult",
+      "type": "object"
+    },
+    "RunManifest": {
+      "additionalProperties": false,
+      "properties": {
+        "calibrations": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Calibration"
+          },
+          "title": "Calibrations",
+          "type": "object"
+        },
+        "cases_hash": {
+          "title": "Cases Hash",
+          "type": "string"
+        },
+        "git_sha": {
+          "title": "Git Sha",
+          "type": "string"
+        },
+        "judge_metrics": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Judge Metrics",
+          "type": "array"
+        },
+        "kasauti_version": {
+          "title": "Kasauti Version",
+          "type": "string"
+        },
+        "models": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Models",
+          "type": "object"
+        },
+        "rubric_hashes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Rubric Hashes",
+          "type": "object"
+        },
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "split": {
+          "enum": [
+            "dev",
+            "holdout"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "suite": {
+          "title": "Suite",
+          "type": "string"
+        },
+        "target_fingerprint": {
+          "title": "Target Fingerprint",
+          "type": "string"
+        },
+        "trials": {
+          "default": 1,
+          "title": "Trials",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "suite",
+        "split",
+        "git_sha",
+        "cases_hash",
+        "target_fingerprint",
+        "kasauti_version",
+        "seed",
+        "started_at"
+      ],
+      "title": "RunManifest",
+      "type": "object"
+    },
+    "TraceEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "additionalProperties": true,
+          "title": "Args",
+          "type": "object"
+        },
+        "attrs": {
+          "additionalProperties": true,
+          "title": "Attrs",
+          "type": "object"
+        },
+        "kind": {
+          "enum": [
+            "llm_call",
+            "tool_call",
+            "approval",
+            "write"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "title": "TraceEvent",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "manifest": {
+      "$ref": "#/$defs/RunManifest"
+    },
+    "outputs": {
+      "items": {
+        "$ref": "#/$defs/CaseOutput"
+      },
+      "title": "Outputs",
+      "type": "array"
+    },
+    "scores": {
+      "items": {
+        "$ref": "#/$defs/CaseScore"
+      },
+      "title": "Scores",
+      "type": "array"
+    }
+  },
+  "required": [
+    "manifest",
+    "outputs",
+    "scores"
+  ],
+  "title": "Kasauti run file",
+  "type": "object"
+}
