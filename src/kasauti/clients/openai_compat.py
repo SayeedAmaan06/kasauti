@@ -115,12 +115,27 @@ async def _read_capped(response: httpx.Response, limit: int) -> bytes:
     return b"".join(chunks)
 
 
-def _check_endpoint(base_url: str, api_key: str) -> None:
-    """Refuse a URL that could leak the key, or a key that could split a header."""
-    check_target_url(base_url)
+def base_url_problems(base_url: str) -> list[str]:
+    """Why ``base_url`` would be refused, as value-free text; empty when it is fine.
+
+    Network-free and key-free, so a run can report a bad endpoint before it pays for
+    any target call. The client constructor refuses exactly what this reports.
+    """
+    try:
+        check_target_url(base_url)
+    except ValueError as exc:  # its text names the rule, never the URL
+        return [str(exc) or "base_url is not an acceptable URL"]
     parts = urlsplit(base_url)
     if parts.query or parts.fragment:
-        raise ValueError("base_url may not carry a query or fragment")
+        return ["base_url may not carry a query or fragment"]
+    return []
+
+
+def _check_endpoint(base_url: str, api_key: str) -> None:
+    """Refuse a URL that could leak the key, or a key that could split a header."""
+    problems = base_url_problems(base_url)
+    if problems:
+        raise ValueError(problems[0])
     if any(ord(ch) < MIN_PRINTABLE or ord(ch) == DEL for ch in api_key):
         raise ValueError("api_key contains control characters")
 
