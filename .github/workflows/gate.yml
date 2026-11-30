@@ -49,6 +49,17 @@ on:
         type: string
         required: false
         default: ""
+      upload-artifacts:
+        description: >-
+          Upload run files (model outputs and the prompts sent) as artifacts: true or false.
+          Empty means true on a private repository, false on a public one. Forks never upload.
+        type: string
+        required: false
+        default: ""
+    outputs:
+      verdict:
+        description: The pull-request gate's verdict, pass, warn, fail or error. A warn leaves the job green.
+        value: ${{ jobs.gate.outputs.verdict }}
     # Named, optional secrets: the caller passes each one explicitly, never `secrets: inherit`.
     secrets:
       OPENAI_API_KEY:
@@ -65,6 +76,10 @@ on:
 permissions:
   contents: read
 
+# Every secret expression below is empty unless the run is trusted: not Dependabot (by actor
+# or by pull-request author) and not a pull request from a fork. GitHub already withholds
+# Actions secrets from both; the guard keeps it so if a caller passes them some other way.
+
 jobs:
   gate:
     name: kasauti gate (${{ inputs.suite }})
@@ -74,6 +89,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+    outputs:
+      verdict: ${{ steps.gate.outputs.verdict }}
     steps:
       - name: Resolve the Action commit
         id: kasauti-ref
@@ -92,14 +109,6 @@ jobs:
         with:
           path: repo
           persist-credentials: false
-      - name: Check out the Kasauti Action
-        id: kasauti-src
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ inputs.kasauti-repository }}
-          ref: ${{ steps.kasauti-ref.outputs.ref }}
-          path: .kasauti-action
-          persist-credentials: false
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
@@ -108,16 +117,80 @@ jobs:
           venv-path: ${{ runner.temp }}/kasauti-target-venv
           no-project: true
           enable-cache: false
+      - name: Record the environment before the setup command
+        id: env-before
+        run: |
+          set -euo pipefail
+          # The deny list (docs/ci.md): names that change where traffic goes, which
+          # certificates are trusted, or what a shell, interpreter or package tool loads.
+          # Matched without regard to case. Values are recorded only as short hashes.
+          deny='^(LD_|DYLD_|GIT_|PYTHON|PERL|RUBY|NODE_|JAVA|_JAVA|JDK_JAVA_OPTIONS$|DOTNET_STARTUP_HOOKS$|SSL_CERT_|SSLKEYLOGFILE$|OPENSSL_|CURL_|NETRC$|UV_|PIP_|NPM_|BASH_|ENV$|SHELL$|SHELLOPTS$|BASHOPTS$|PROMPT_COMMAND$|PS4$|IFS$|CDPATH$|HOME$|XDG_|TMPDIR$|GCONV_PATH$|LOCPATH$|NLSPATH$|MALLOC_|KASAUTI_)|_PROXY$|_CA_BUNDLE$|_BASE_URL$|_API_BASE$|_API_HOST$|_ENDPOINT$'
+          shopt -s nocasematch
+          entries=""
+          for name in $(compgen -e); do
+            [ "$name" = KASAUTI_ENV_BEFORE ] && continue
+            [[ "$name" =~ $deny ]] || continue
+            entries="$entries $name:$(printf '%s' "${!name}" | sha256sum | cut -c1-16)"
+          done
+          shopt -u nocasematch
+          echo "snapshot=${entries# }" >> "$GITHUB_OUTPUT"
       - name: Install what the target needs (no secrets)
+        id: setup
         if: inputs.setup-command != ''
         working-directory: repo/${{ inputs.working-directory }}
         env:
           KASAUTI_SETUP: ${{ inputs.setup-command }}
         run: bash -euo pipefail -c "$KASAUTI_SETUP"
+      - name: Refuse an environment the setup command changed
+        id: env-check
+        env:
+          KASAUTI_ENV_BEFORE: ${{ steps.env-before.outputs.snapshot }}
+        run: |
+          set -euo pipefail
+          # The deny list (docs/ci.md): names that change where traffic goes, which
+          # certificates are trusted, or what a shell, interpreter or package tool loads.
+          # Matched without regard to case. Values are recorded only as short hashes.
+          deny='^(LD_|DYLD_|GIT_|PYTHON|PERL|RUBY|NODE_|JAVA|_JAVA|JDK_JAVA_OPTIONS$|DOTNET_STARTUP_HOOKS$|SSL_CERT_|SSLKEYLOGFILE$|OPENSSL_|CURL_|NETRC$|UV_|PIP_|NPM_|BASH_|ENV$|SHELL$|SHELLOPTS$|BASHOPTS$|PROMPT_COMMAND$|PS4$|IFS$|CDPATH$|HOME$|XDG_|TMPDIR$|GCONV_PATH$|LOCPATH$|NLSPATH$|MALLOC_|KASAUTI_)|_PROXY$|_CA_BUNDLE$|_BASE_URL$|_API_BASE$|_API_HOST$|_ENDPOINT$'
+          shopt -s nocasematch
+          entries=""
+          for name in $(compgen -e); do
+            [ "$name" = KASAUTI_ENV_BEFORE ] && continue
+            [[ "$name" =~ $deny ]] || continue
+            entries="$entries $name:$(printf '%s' "${!name}" | sha256sum | cut -c1-16)"
+          done
+          shopt -u nocasematch
+          now="${entries# }"
+          before="${KASAUTI_ENV_BEFORE:-}"
+          # Names set before the setup command (a self-hosted runner's proxy) are fine;
+          # a name it added, changed or removed (through GITHUB_ENV) fails the job.
+          status=0
+          for entry in $now; do
+            case " $before " in *" $entry "*) ;; *)
+              echo "::error title=kasauti::the setup command set or changed ${entry%%:*}, which is on the deny list"
+              status=2 ;;
+            esac
+          done
+          for entry in $before; do
+            case " $now " in *" ${entry%%:*}:"*) ;; *)
+              echo "::error title=kasauti::the setup command removed ${entry%%:*}, which is on the deny list"
+              status=2 ;;
+            esac
+          done
+          exit "$status"
+      # Checked out only after the setup command has finished, so pull-request code run by
+      # it cannot rewrite the Action, its uv.lock or requirements/build.txt.
+      - name: Check out the Kasauti Action
+        id: kasauti-src
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.kasauti-repository }}
+          ref: ${{ steps.kasauti-ref.outputs.ref }}
+          path: .kasauti-action
+          persist-credentials: false
       - name: Export extra secrets
         id: extra-env
         env:
-          KASAUTI_ENV: ${{ secrets.KASAUTI_ENV }}
+          KASAUTI_ENV: ${{ (github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && secrets.KASAUTI_ENV || '' }}
         run: |
           set -euo pipefail
           # Names that change how the runner, a shell, an interpreter, a package tool or
@@ -141,10 +214,11 @@ jobs:
             echo "$name=$value" >> "$GITHUB_ENV"
           done <<< "${KASAUTI_ENV:-}"
       - name: Run the gate
+        id: gate
         uses: ./.kasauti-action
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ (github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && secrets.OPENAI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ (github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && secrets.ANTHROPIC_API_KEY || '' }}
         with:
           suite: ${{ inputs.suite }}
           config: ${{ inputs.config }}
@@ -152,6 +226,7 @@ jobs:
           python-version: ${{ inputs.python-version }}
           working-directory: repo/${{ inputs.working-directory }}
           show-inputs: ${{ inputs.show-inputs }}
+          upload-artifacts: ${{ inputs.upload-artifacts }}
           comment: true
 
   holdout:
@@ -195,18 +270,110 @@ jobs:
           venv-path: ${{ runner.temp }}/kasauti-target-venv
           no-project: true
           enable-cache: false
-      - name: Install Kasauti from the same commit as the Action
-        run: uv pip install --python "$VIRTUAL_ENV" "$GITHUB_WORKSPACE/.kasauti-action"
+      # The same script as the Action's install step (a test compares them).
+      - name: Install Kasauti from the same commit as the Action, every download pinned by hash
+        id: install
+        env:
+          KASAUTI_ACTION_PATH: ${{ github.workspace }}/.kasauti-action
+        run: |
+          set -euo pipefail
+          # The Action version is the code version: build Kasauti from the Action checkout.
+          # Runtime dependencies come from the Action's own uv.lock and the build backend from
+          # requirements/build.txt, both with hashes; Kasauti itself goes in with --no-deps.
+          work="$RUNNER_TEMP/kasauti-install"
+          rm -rf "$work"
+          mkdir -p "$work"
+          # Away from the checkout, so no uv.toml or pyproject.toml there changes these commands.
+          cd "$work"
+          uv export --locked --no-emit-project --no-dev --format requirements-txt --project "$KASAUTI_ACTION_PATH" --quiet -o "$work/runtime.txt"
+          uv venv --quiet "$work/build-venv"
+          uv pip install --python "$work/build-venv" --require-hashes -r "$KASAUTI_ACTION_PATH/requirements/build.txt"
+          uv build --wheel --no-build-isolation --python "$work/build-venv" --out-dir "$work/wheel" "$KASAUTI_ACTION_PATH"
+          if [ -n "${VIRTUAL_ENV:-}" ]; then
+            # An active venv holds the target's dependencies; a `python` target is imported
+            # in Kasauti's own interpreter, so Kasauti goes into the same venv.
+            target="$VIRTUAL_ENV"
+          else
+            target="$RUNNER_TEMP/kasauti-venv"
+            uv venv --quiet "$target"
+          fi
+          # --reinstall: a package already in a shared venv is downloaded and checked again.
+          uv pip install --python "$target" --reinstall --require-hashes -r "$work/runtime.txt"
+          uv pip install --python "$target" --no-deps --reinstall "$work"/wheel/kasauti-*.whl
+          if [ -z "${VIRTUAL_ENV:-}" ]; then
+            # Only `kasauti` goes on PATH, never this venv's python.
+            exe="$target/bin/kasauti"
+            [ -e "$exe" ] || exe="$target/Scripts/kasauti.exe"
+            bin_dir="$RUNNER_TEMP/kasauti-bin"
+            mkdir -p "$bin_dir"
+            printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$exe" > "$bin_dir/kasauti"
+            chmod +x "$bin_dir/kasauti"
+            echo "$bin_dir" >> "$GITHUB_PATH"
+          fi
+      - name: Record the environment before the setup command
+        id: env-before
+        run: |
+          set -euo pipefail
+          # The deny list (docs/ci.md): names that change where traffic goes, which
+          # certificates are trusted, or what a shell, interpreter or package tool loads.
+          # Matched without regard to case. Values are recorded only as short hashes.
+          deny='^(LD_|DYLD_|GIT_|PYTHON|PERL|RUBY|NODE_|JAVA|_JAVA|JDK_JAVA_OPTIONS$|DOTNET_STARTUP_HOOKS$|SSL_CERT_|SSLKEYLOGFILE$|OPENSSL_|CURL_|NETRC$|UV_|PIP_|NPM_|BASH_|ENV$|SHELL$|SHELLOPTS$|BASHOPTS$|PROMPT_COMMAND$|PS4$|IFS$|CDPATH$|HOME$|XDG_|TMPDIR$|GCONV_PATH$|LOCPATH$|NLSPATH$|MALLOC_|KASAUTI_)|_PROXY$|_CA_BUNDLE$|_BASE_URL$|_API_BASE$|_API_HOST$|_ENDPOINT$'
+          shopt -s nocasematch
+          entries=""
+          for name in $(compgen -e); do
+            [ "$name" = KASAUTI_ENV_BEFORE ] && continue
+            [[ "$name" =~ $deny ]] || continue
+            entries="$entries $name:$(printf '%s' "${!name}" | sha256sum | cut -c1-16)"
+          done
+          shopt -u nocasematch
+          echo "snapshot=${entries# }" >> "$GITHUB_OUTPUT"
       - name: Install what the target needs (no secrets)
+        id: setup
         if: inputs.setup-command != ''
         working-directory: repo/${{ inputs.working-directory }}
         env:
           KASAUTI_SETUP: ${{ inputs.setup-command }}
         run: bash -euo pipefail -c "$KASAUTI_SETUP"
+      - name: Refuse an environment the setup command changed
+        id: env-check
+        env:
+          KASAUTI_ENV_BEFORE: ${{ steps.env-before.outputs.snapshot }}
+        run: |
+          set -euo pipefail
+          # The deny list (docs/ci.md): names that change where traffic goes, which
+          # certificates are trusted, or what a shell, interpreter or package tool loads.
+          # Matched without regard to case. Values are recorded only as short hashes.
+          deny='^(LD_|DYLD_|GIT_|PYTHON|PERL|RUBY|NODE_|JAVA|_JAVA|JDK_JAVA_OPTIONS$|DOTNET_STARTUP_HOOKS$|SSL_CERT_|SSLKEYLOGFILE$|OPENSSL_|CURL_|NETRC$|UV_|PIP_|NPM_|BASH_|ENV$|SHELL$|SHELLOPTS$|BASHOPTS$|PROMPT_COMMAND$|PS4$|IFS$|CDPATH$|HOME$|XDG_|TMPDIR$|GCONV_PATH$|LOCPATH$|NLSPATH$|MALLOC_|KASAUTI_)|_PROXY$|_CA_BUNDLE$|_BASE_URL$|_API_BASE$|_API_HOST$|_ENDPOINT$'
+          shopt -s nocasematch
+          entries=""
+          for name in $(compgen -e); do
+            [ "$name" = KASAUTI_ENV_BEFORE ] && continue
+            [[ "$name" =~ $deny ]] || continue
+            entries="$entries $name:$(printf '%s' "${!name}" | sha256sum | cut -c1-16)"
+          done
+          shopt -u nocasematch
+          now="${entries# }"
+          before="${KASAUTI_ENV_BEFORE:-}"
+          # Names set before the setup command (a self-hosted runner's proxy) are fine;
+          # a name it added, changed or removed (through GITHUB_ENV) fails the job.
+          status=0
+          for entry in $now; do
+            case " $before " in *" $entry "*) ;; *)
+              echo "::error title=kasauti::the setup command set or changed ${entry%%:*}, which is on the deny list"
+              status=2 ;;
+            esac
+          done
+          for entry in $before; do
+            case " $now " in *" ${entry%%:*}:"*) ;; *)
+              echo "::error title=kasauti::the setup command removed ${entry%%:*}, which is on the deny list"
+              status=2 ;;
+            esac
+          done
+          exit "$status"
       - name: Export extra secrets
         id: extra-env
         env:
-          KASAUTI_ENV: ${{ secrets.KASAUTI_ENV }}
+          KASAUTI_ENV: ${{ (github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && secrets.KASAUTI_ENV || '' }}
         run: |
           set -euo pipefail
           # Names that change how the runner, a shell, an interpreter, a package tool or
@@ -263,8 +430,8 @@ jobs:
         id: dev
         working-directory: repo/${{ inputs.working-directory }}
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ (github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && secrets.OPENAI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ (github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && secrets.ANTHROPIC_API_KEY || '' }}
           KASAUTI_CONFIG: ${{ inputs.config }}
           KASAUTI_SUITE: ${{ inputs.suite }}
           KASAUTI_TRIALS: ${{ inputs.trials }}
@@ -288,8 +455,8 @@ jobs:
         id: holdout
         working-directory: repo/${{ inputs.working-directory }}
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ (github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && secrets.OPENAI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ (github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && secrets.ANTHROPIC_API_KEY || '' }}
           KASAUTI_CONFIG: ${{ inputs.config }}
           KASAUTI_SUITE: ${{ inputs.suite }}
           KASAUTI_TRIALS: ${{ inputs.trials }}
@@ -310,44 +477,63 @@ jobs:
         run: |
           set -euo pipefail
           python - "$KASAUTI_DEV_RUN" "$KASAUTI_HOLDOUT_RUN" >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          """Per-metric quality means on dev and holdout. A large gap means the suite overfits dev."""
+          """Per-metric quality results on dev and holdout, with n, intervals and errors."""
           import json
           import sys
           from collections import defaultdict
 
+          from kasauti.stats.intervals import wilson
 
-          def means(path):
+
+          def summarise(path):
               with open(path, encoding="utf-8") as fh:
                   run = json.load(fh)
               bad = {(o["case_id"], o["trial"]) for o in run["outputs"] if o.get("error")}
-              sums = defaultdict(lambda: [0.0, 0])
+              scores = defaultdict(list)
               for score in run["scores"]:
                   if score["tier"] != "quality" or (score["case_id"], score["trial"]) in bad:
                       continue
                   for result in score["results"]:
-                      if result.get("error"):
-                          continue
-                      sums[result["metric"]][0] += result["score"]
-                      sums[result["metric"]][1] += 1
-              return {m: total / n for m, (total, n) in sums.items() if n}
+                      if not result.get("error"):
+                          scores[result["metric"]].append(result["score"])
+              return scores, len(bad)
+
+
+          def mean(values):
+              return sum(values) / len(values) if values else None
 
 
           def fmt(value):
               return "n/a" if value is None else f"{value:.3f}"
 
 
-          dev, holdout = means(sys.argv[1]), means(sys.argv[2])
-          print("### Kasauti holdout check\n")
-          print("Unweighted means over quality results; informational, it never blocks.\n")
-          print("| metric | dev | holdout | gap |")
-          print("| --- | --- | --- | --- |")
-          for metric in sorted(set(dev) | set(holdout)):
-              d, h = dev.get(metric), holdout.get(metric)
-              gap = f"{h - d:+.3f}" if d is not None and h is not None else "n/a"
-              print(f"| {metric} | {fmt(d)} | {fmt(h)} | {gap} |")
+          def interval(values):
+              if not values or any(v not in (0.0, 1.0) for v in values):
+                  return "n/a"
+              low, high = wilson(int(sum(values)), len(values))
+              return f"{low:.3f} to {high:.3f}"
+
+
+          (dev, dev_errors), (hold, hold_errors) = summarise(sys.argv[1]), summarise(sys.argv[2])
+          print("### Kasauti holdout check (informational, it never blocks)\n")
+          print(
+              "n counts scored quality results. The interval is a 95% Wilson interval, given "
+              "for pass-or-fail metrics only. With few holdout cases the gap means little.\n"
+          )
+          print("| metric | split | n | mean | 95% interval | errored outputs | gap (holdout - dev) |")
+          print("| --- | --- | --- | --- | --- | --- | --- |")
+          for metric in sorted(set(dev) | set(hold)):
+              d, h = dev.get(metric, []), hold.get(metric, [])
+              gap = f"{mean(h) - mean(d):+.3f}" if d and h else "n/a"
+              print(f"| {metric} | dev | {len(d)} | {fmt(mean(d))} | {interval(d)} | {dev_errors} |  |")
+              print(
+                  f"| {metric} | holdout | {len(h)} | {fmt(mean(h))} | {interval(h)} "
+                  f"| {hold_errors} | {gap} |"
+              )
           PY
+      # Model outputs and prompts: uploaded only when asked, or by default on a private repository.
       - name: Upload the dev run file
-        if: always() && steps.dev.outcome != 'skipped'
+        if: always() && steps.dev.outcome != 'skipped' && (inputs.upload-artifacts == 'true' || (inputs.upload-artifacts == '' && github.event.repository.private))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kasauti-dev-${{ steps.cache-scope.outputs.scope }}-a${{ github.run_attempt }}

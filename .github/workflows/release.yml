@@ -1,7 +1,9 @@
 name: release
 
-# A `v*` tag builds, checks the version, writes a bill of materials, attests provenance
-# and publishes to PyPI by trusted publishing. No long-lived token exists to steal.
+# A `v*` tag on a commit that is on main and passed `ci` builds Kasauti, writes a bill of
+# materials, attests provenance for exactly the files the build job made, publishes to PyPI
+# by trusted publishing (no long-lived token exists to steal) and attaches the bill of
+# materials to the GitHub release.
 on:
   push:
     tags: ["v*"]
@@ -16,10 +18,17 @@ concurrency:
 
 jobs:
   build:
+    # A fork that copies this workflow never builds or publishes under this name.
+    if: github.repository == 'SayeedAmaan06/kasauti'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # No OIDC here: this job runs the build backend and a third-party SBOM tool.
     permissions:
       contents: read
+      actions: read
+    outputs:
+      dist-digests: ${{ steps.build.outputs.dist-digests }}
+      sbom-digests: ${{ steps.digests.outputs.sbom-digests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,6 +41,25 @@ jobs:
             echo "::error title=release::the tagged commit is not on main"
             exit 1
           fi
+      - name: The ci workflow passed on the tagged commit
+        id: ci-passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A successful push run of ci.yml on main for this exact commit. If ci is still
+          # running, wait for it and re-run this workflow.
+          if ! count="$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f event=push -f branch=main -f status=success \
+            --jq '.total_count')"; then
+            echo "::error title=release::could not ask GitHub whether ci passed on this commit"
+            exit 1
+          fi
+          if ! [[ "$count" =~ ^[0-9]+$ ]] || [ "$count" -lt 1 ]; then
+            echo "::error title=release::no successful ci run on main for $GITHUB_SHA"
+            exit 1
+          fi
+          echo "ci passed on $GITHUB_SHA ($count run(s))"
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.12"
@@ -60,10 +88,24 @@ jobs:
               sys.exit(1)
           print(f"Releasing kasauti {project}")
           PY
-      - name: Build
+      - name: Build with the hashed build backend
+        id: build
         run: |
           set -euo pipefail
-          uv build
+          # The pinned backend from requirements/build.txt, checked by hash; no isolation, so
+          # the build downloads nothing else.
+          uv venv --quiet "$RUNNER_TEMP/build-venv"
+          uv pip install --python "$RUNNER_TEMP/build-venv" --require-hashes -r requirements/build.txt
+          uv build --no-build-isolation --python "$RUNNER_TEMP/build-venv"
+          # Hashed here, in the step that built them and before any third-party step runs.
+          # The digests travel as a job output, apart from the artifacts, and later jobs
+          # check every downloaded file against them before attesting, publishing or releasing.
+          delim="EOF_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          {
+            echo "dist-digests<<$delim"
+            sha256sum dist/*
+            echo "$delim"
+          } >> "$GITHUB_OUTPUT"
           # The bill of materials stays out of dist/, which goes to PyPI as is.
           mkdir -p dist-sbom
       - name: Bill of materials (CycloneDX)
@@ -75,6 +117,20 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
           dependency-snapshot: false
+      - name: The SBOM step left dist/ alone; hash the bill of materials
+        id: digests
+        env:
+          KASAUTI_DIST_DIGESTS: ${{ steps.build.outputs.dist-digests }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$KASAUTI_DIST_DIGESTS" | sed '/^$/d' > "$RUNNER_TEMP/kasauti-dist.sums"
+          sha256sum --check --strict "$RUNNER_TEMP/kasauti-dist.sums"
+          delim="EOF_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          {
+            echo "sbom-digests<<$delim"
+            sha256sum dist-sbom/*
+            echo "$delim"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -90,14 +146,16 @@ jobs:
 
   publish:
     needs: build
+    if: github.repository == 'SayeedAmaan06/kasauti'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Give this environment required reviewers in the repository settings (docs/ci.md).
     environment:
       name: pypi
       url: https://pypi.org/p/kasauti
     permissions:
       contents: read
-      # OIDC for PyPI trusted publishing and for signing the provenance attestation.
+      # OIDC for PyPI trusted publishing and for signing the attestations.
       id-token: write
       attestations: write
     steps:
@@ -105,11 +163,89 @@ jobs:
         with:
           name: dist
           path: dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: dist-sbom/
+      - name: The files are exactly the ones the build job made
+        id: verify
+        env:
+          KASAUTI_DIGESTS: ${{ needs.build.outputs.dist-digests }}
+          KASAUTI_SBOM_DIGESTS: ${{ needs.build.outputs.sbom-digests }}
+        run: |
+          set -euo pipefail
+          sums="$RUNNER_TEMP/kasauti-SHA256SUMS"
+          printf '%s\n' "$KASAUTI_DIGESTS" "$KASAUTI_SBOM_DIGESTS" | sed '/^$/d' > "$sums"
+          sha256sum --check --strict "$sums"
+          expected="$(wc -l < "$sums" | tr -d ' ')"
+          # Every regular file, hidden ones and ones in subdirectories included.
+          shopt -s nullglob dotglob globstar
+          files=(dist/** dist-sbom/**)
+          actual=0
+          for f in "${files[@]}"; do if [ -f "$f" ]; then actual=$((actual + 1)); fi; done
+          if [ "$expected" -lt 1 ] || [ "$expected" != "$actual" ]; then
+            echo "::error title=release::$actual downloaded files, $expected in the build job's manifest"
+            exit 1
+          fi
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
+      - name: Attest the bill of materials
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: dist/*
+          sbom-path: dist-sbom/kasauti.cdx.json
       - name: Publish to PyPI (trusted publishing, no token)
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist/
+
+  github-release:
+    needs: [build, publish]
+    if: github.repository == 'SayeedAmaan06/kasauti'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: dist-sbom/
+      - name: The files are exactly the ones the build job made
+        id: verify
+        env:
+          KASAUTI_DIGESTS: ${{ needs.build.outputs.dist-digests }}
+          KASAUTI_SBOM_DIGESTS: ${{ needs.build.outputs.sbom-digests }}
+        run: |
+          set -euo pipefail
+          sums="$RUNNER_TEMP/kasauti-SHA256SUMS"
+          printf '%s\n' "$KASAUTI_DIGESTS" "$KASAUTI_SBOM_DIGESTS" | sed '/^$/d' > "$sums"
+          sha256sum --check --strict "$sums"
+          expected="$(wc -l < "$sums" | tr -d ' ')"
+          # Every regular file, hidden ones and ones in subdirectories included.
+          shopt -s nullglob dotglob globstar
+          files=(dist/** dist-sbom/**)
+          actual=0
+          for f in "${files[@]}"; do if [ -f "$f" ]; then actual=$((actual + 1)); fi; done
+          if [ "$expected" -lt 1 ] || [ "$expected" != "$actual" ]; then
+            echo "::error title=release::$actual downloaded files, $expected in the build job's manifest"
+            exit 1
+          fi
+      - name: Create the GitHub release with the files and the bill of materials
+        id: github-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KASAUTI_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$KASAUTI_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$KASAUTI_TAG" dist/* dist-sbom/kasauti.cdx.json --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$KASAUTI_TAG" dist/* dist-sbom/kasauti.cdx.json --repo "$GITHUB_REPOSITORY" --verify-tag --title "$KASAUTI_TAG" --generate-notes
+          fi

@@ -28,8 +28,25 @@ def test_permissions_read_only(selftest: dict[str, Any]) -> None:
 def test_builds_both_toy_repos_from_fixtures(selftest: dict[str, Any]) -> None:
     script = step_by_id(selftest, "toy-repos")["run"]
     assert "fixtures/" in script
-    assert "--regress 0.2" in script
+    assert 'run: "{python} toy_target.py --regress 0.2"' in script
+    assert "grep -qF" in script, "a regress edit that does not apply must fail the step"
     assert "git worktree" not in script, "the Action makes the base worktree itself"
+
+
+@needs_bash
+def test_toy_repos_script_fails_loudly_when_the_regress_edit_misses(
+    selftest: dict[str, Any], tmp_path: Path
+) -> None:
+    work = tmp_path / "ws"
+    shutil.copytree(ROOT / "fixtures", work / "fixtures", ignore=shutil.ignore_patterns("runs"))
+    cfg = work / "fixtures" / "kasauti.yaml"
+    text = cfg.read_text(encoding="utf-8").replace('"{python} toy_target.py"', '"py toy.py"')
+    cfg.write_text(text, encoding="utf-8", newline="\n")
+    done = run_script(
+        step_by_id(selftest, "toy-repos")["run"], cwd=work, env={"SELFTEST_SALT": "42-1"}
+    )
+    assert done.returncode != 0
+    assert "regress edit did not apply" in done.stdout
 
 
 def test_clean_run_must_pass(selftest: dict[str, Any]) -> None:
@@ -108,6 +125,6 @@ def test_toy_repos_script_builds_the_three_repos(selftest: dict[str, Any], tmp_p
     target = (root / "benign" / "toy_target.py").read_text(encoding="utf-8")
     assert "# selftest run 42-1" in target
     cfg = (root / "regressed" / "kasauti.yaml").read_text(encoding="utf-8")
-    assert 'run: "python toy_target.py --regress 0.2"' in cfg
+    assert 'run: "{python} toy_target.py --regress 0.2"' in cfg
     assert 'fingerprint: ["toy_target.py", "kasauti.yaml"]' in cfg
     assert git(root / "regressed", "diff", "--name-only", "HEAD~1", "HEAD") == "kasauti.yaml"
