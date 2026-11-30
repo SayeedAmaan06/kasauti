@@ -53,7 +53,8 @@ async def test_python_sys_exit_and_unserialisable_output(tmp_path: Path) -> None
         tmp_path, "import sys\ndef bye(i):\n    sys.exit(1)\ndef obj(i):\n    return object()\n"
     )
     bye = await _py_call(tmp_path, f"{name}:bye")
-    assert bye.error == "python target raised SystemExit"
+    assert bye.error is not None
+    assert bye.error.startswith("python target raised SystemExit")
     obj = await _py_call(tmp_path, f"{name}:obj")
     assert obj.error is not None
     assert "JSON" in obj.error

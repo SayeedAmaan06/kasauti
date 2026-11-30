@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import uuid
 from pathlib import Path
 
@@ -90,6 +92,75 @@ async def test_function_cannot_mutate_case(tmp_path: Path) -> None:
     out = await _call(tmp_path, f"{_module(tmp_path)}:mutate")
     assert out.output == {"x": 99}  # type: ignore[attr-defined]
     assert CASE.input == {"x": 4}
+
+
+THREADS = """
+import threading
+
+def where(inp):
+    return {"thread": threading.current_thread().name}
+"""
+
+
+async def test_sync_function_runs_on_the_targets_own_pool(tmp_path: Path) -> None:
+    name = f"kasauti_thr_{uuid.uuid4().hex}"
+    (tmp_path / f"{name}.py").write_text(THREADS, encoding="utf-8", newline="\n")
+    target = make_target(TargetSpec(type="python", function=f"{name}:where"), tmp_path)
+    out = await target.call(CASE, 0)
+    assert out.output["thread"].startswith("kasauti-python-target")
+    await target.aclose()
+    after = await target.call(CASE, 0)
+    assert after.output is None
+    assert after.error == "python target is closed"
+
+
+async def test_two_roots_with_the_same_module_name_run_their_own_code(tmp_path: Path) -> None:
+    name = f"kasauti_same_{uuid.uuid4().hex}"
+    targets = []
+    for side in ("base", "head"):
+        root = tmp_path / side
+        root.mkdir()
+        body = f"def answer(inp):\n    return {{'side': {side!r}}}\n"
+        (root / f"{name}.py").write_text(body, encoding="utf-8", newline="\n")
+        targets.append(make_target(TargetSpec(type="python", function=f"{name}:answer"), root))
+    base, head = targets
+    assert (await base.call(CASE, 0)).output == {"side": "base"}
+    assert (await head.call(CASE, 0)).output == {"side": "head"}
+    assert (await base.call(CASE, 0)).output == {"side": "base"}
+    for target in targets:
+        await target.aclose()
+
+
+async def test_sibling_helper_modules_are_reloaded_per_root(tmp_path: Path) -> None:
+    tag = uuid.uuid4().hex
+    entry, helper = f"kasauti_entry_{tag}", f"kasauti_helper_{tag}"
+    targets = []
+    for side in ("base", "head"):
+        root = tmp_path / side
+        root.mkdir()
+        (root / f"{helper}.py").write_text(f"SIDE = {side!r}\n", encoding="utf-8")
+        body = f"import {helper}\n\ndef answer(inp):\n    return {{'side': {helper}.SIDE}}\n"
+        (root / f"{entry}.py").write_text(body, encoding="utf-8")
+        targets.append(make_target(TargetSpec(type="python", function=f"{entry}:answer"), root))
+    assert (await targets[0].call(CASE, 0)).output == {"side": "base"}
+    assert (await targets[1].call(CASE, 0)).output == {"side": "head"}
+    for target in targets:
+        await target.aclose()
+
+
+async def test_aclose_while_a_job_is_queued_never_raises(tmp_path: Path) -> None:
+    name = _module(tmp_path)
+    spec = TargetSpec(type="python", function=f"{name}:slow", concurrency=1, retries=0)
+    target = make_target(spec, tmp_path)
+    running = asyncio.create_task(target.call(CASE, 0))
+    queued = asyncio.create_task(target.call(CASE, 1))
+    await asyncio.sleep(0.2)
+    await target.aclose()
+    out = await asyncio.wait_for(queued, 5)
+    assert out.error == "python target is closed"
+    running.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await running
 
 
 async def test_bad_specs_are_errors(tmp_path: Path) -> None:
