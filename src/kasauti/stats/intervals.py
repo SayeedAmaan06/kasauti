@@ -11,7 +11,10 @@ def wilson(k: int, n: int, level: float = 0.95) -> tuple[float, float]:
 
     Follows Bowyer et al., ICML 2025 (arXiv 2503.01747): CLT and bootstrap error bars
     are too narrow below a few hundred cases, while the Wilson interval holds its
-    coverage. ``n == 0`` carries no information and returns ``(0.0, 1.0)``.
+    coverage. That is an average claim: for a fixed ``n`` Wilson coverage oscillates
+    with the true rate, and at n = 30 its minimum is about 0.86 at the 95% level, so a
+    particular rate can be covered less often than the nominal level.
+    ``n == 0`` carries no information and returns ``(0.0, 1.0)``.
 
     Raises ``ValueError`` unless ``0 <= k <= n`` and ``0 < level < 1``.
     """
