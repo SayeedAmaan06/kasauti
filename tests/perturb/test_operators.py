@@ -9,7 +9,7 @@ import re
 import pytest
 
 from kasauti.models import Case
-from kasauti.perturb.operators import OPERATORS
+from kasauti.perturb.operators import OPERATORS, capitalize_word
 from kasauti.protocols import Perturbation
 from kasauti.util import canonical_json
 
@@ -135,3 +135,44 @@ def test_operators_keep_everything_but_input() -> None:
         out = factory().apply(case, random.Random(0))
         assert out is not None
         assert out.model_dump(exclude={"input"}) == case.model_dump(exclude={"input"})
+
+
+IDENTIFIER_PROSE = (
+    "Please check PAN ABCDE1234F and GSTIN 29ABCDE1234F1Z5 on invoice INV-2026-0042 "
+    "for ACME LIMITED, mail billing@example.com or see https://example.com/inv and "
+    "C:\\data\\inv.pdf or /srv/inv/a.pdf before the due date please kindly"
+)
+IDENTIFIERS = [
+    "ABCDE1234F",
+    "29ABCDE1234F1Z5",
+    "INV-2026-0042",
+    "ACME",
+    "LIMITED,",
+    "billing@example.com",
+    "https://example.com/inv",
+    "C:\\data\\inv.pdf",
+    "/srv/inv/a.pdf",
+]
+
+
+@pytest.mark.parametrize("name", ["typos", "casing"])
+@pytest.mark.parametrize("seed", range(100))
+def test_identifier_tokens_inside_prose_are_never_touched(name: str, seed: int) -> None:
+    case = _case(text=IDENTIFIER_PROSE)
+    out = OPERATORS[name]().apply(case, random.Random(seed))
+    assert out is not None
+    assert out.input["text"] != IDENTIFIER_PROSE
+    tokens = out.input["text"].split()
+    for identifier in IDENTIFIERS:
+        assert identifier in tokens
+
+
+def test_capitalized_casing_keeps_letters_after_an_apostrophe_lower() -> None:
+    assert capitalize_word("don't") == "Don't"
+    assert capitalize_word("") == ""
+
+
+@pytest.mark.parametrize("name", ["typos", "casing"])
+def test_prose_made_only_of_identifiers_is_left_alone(name: str) -> None:
+    case = _case(text="ABCDE1234F 29ABCDE1234F1Z5 billing@example.com")
+    assert OPERATORS[name]().apply(case, random.Random(0)) is None
