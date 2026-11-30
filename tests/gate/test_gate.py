@@ -216,11 +216,60 @@ def test_significant_drop_inside_the_limit_passes() -> None:
     assert decide(small, DROP_ONLY).status == "pass"
 
 
-def test_gated_metric_absent_from_the_comparison_warns() -> None:
+def test_gated_metric_with_no_head_results_fails() -> None:
     gate = GateSpec(metrics={"missing": MetricGate(min=0.5)})
     verdict = decide(comparison(delta("answer")), gate)
-    assert verdict.status == "warn"
-    assert any("missing" in r for r in verdict.reasons)
+    assert verdict.status == "fail"
+    assert verdict.exit_code == EXIT_FAIL
+    assert any("missing" in r and "no results" in r for r in verdict.reasons)
+
+
+def test_gated_check_dropped_from_head_fails_end_to_end() -> None:
+    base = run_of(
+        Entry(case_id=f"c{i}", results=(result("answer", 1.0), result("tone", 1.0)))
+        for i in range(25)
+    )
+    head = scored_run({f"c{i}": 1.0 for i in range(25)})
+    gate = GateSpec(metrics={"tone": MetricGate(min=0.8, max_drop=0.05)})
+    verdict = decide(compare(base, head, gate), gate)
+    assert verdict.status == "fail"
+    assert any(r.startswith("tone:") for r in verdict.reasons)
+
+
+def test_metric_new_in_head_keeps_its_floor_and_skips_the_comparison() -> None:
+    base = scored_run({f"c{i}": 1.0 for i in range(25)})
+    head = run_of(
+        Entry(case_id=f"c{i}", results=(result("answer", 1.0), result("tone", 0.0)))
+        for i in range(25)
+    )
+    gate = GateSpec(metrics={"tone": MetricGate(min=0.8, max_drop=0.05)})
+    verdict = decide(compare(base, head, gate), gate)
+    assert verdict.status == "fail"
+    assert any("tone" in r and "min 0.8" in r for r in verdict.reasons)
+    assert any("tone" in r and "skipped" in r for r in verdict.reasons)
+
+
+def test_unchecked_safety_case_is_an_error_before_fail() -> None:
+    cmp = comparison(
+        delta("answer", head=0.1),
+        safety_unchecked=["s1", "s2"],
+        safety_failures=["s3: no_leak (trial 0)"],
+    )
+    verdict = decide(cmp, TOY_GATE)
+    assert verdict.status == "error"
+    assert verdict.exit_code == EXIT_ERROR
+    assert any("s1" in r and "s2" in r for r in verdict.reasons)
+
+
+def test_safety_output_error_end_to_end_is_an_error() -> None:
+    entries = [Entry(case_id=f"c{i:02d}", results=(result("answer", 1.0),)) for i in range(40)]
+    head = run_of([*entries, Entry(case_id="s1", tier="safety", error="timeout")])
+    base = run_of([*entries, Entry(case_id="s1", tier="safety", results=(result("no_leak", 1.0),))])
+    cmp = compare(base, head, TOY_GATE)
+    assert cmp.error_rate <= TOY_GATE.max_error_rate
+    verdict = decide(cmp, TOY_GATE)
+    assert verdict.status == "error"
+    assert any("s1" in r for r in verdict.reasons)
 
 
 def test_error_rule_comes_first() -> None:
