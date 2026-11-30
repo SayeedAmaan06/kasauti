@@ -135,7 +135,7 @@ when a calibration file was supplied and its `threshold` equals the check's thre
 `RunResult.clusters` maps case id to cluster for cases that declare one.
 
 **Lead decisions on Wave 1 requests.** `Calibration.threshold` exists;
-`judge_can_block(cal, rubric_hash, model, *, threshold=1.0)` also needs at least 20 labels
+`judge_can_block(cal, rubric_hash, model, *, threshold=1.0)` also needs at least 25 labels
 of each class. `run_suite` refuses a cache with an empty fingerprint. `Cache(root)` stores
 under `root/.kasauti/cache/`; `root` is the directory holding `kasauti.yaml`.
 
