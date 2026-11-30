@@ -1,11 +1,11 @@
 """Render a comparison and its verdict as one sticky GitHub PR comment.
 
 Layout, in order: the hidden marker, the verdict and its reasons, safety
-failures, the metric table, flipped cases, added and removed ids, notes and
-skipped comparisons, check details (only with ``show_inputs``), and a short
-manifest footer. Every string that comes from a suite goes through
+failures, the metric table and its notes, flipped cases, added and removed ids,
+notes and skipped comparisons, check details (only with ``show_inputs``), and a
+short manifest footer. Every string that comes from a suite goes through
 :func:`kasauti.report.escape.escape_text`. The body is cut at whole lines to stay
-under GitHub's comment size limit.
+under GitHub's comment size limit; the metric table is budgeted before the lists.
 """
 
 from __future__ import annotations
@@ -13,17 +13,21 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from kasauti.github import GITHUB_BODY_LIMIT
-from kasauti.models import Comparison, MetricDelta, RunManifest, Status, Verdict
-from kasauti.report import numbers
-from kasauti.report.budget import MORE_RESERVE, Budget, bounded_lines
-from kasauti.report.escape import escape_text, marker_token
+from kasauti.models import Comparison, RunManifest, Verdict
+from kasauti.report.budget import MORE_RESERVE, Budget, bounded_lines, cost
+from kasauti.report.escape import escape_text, marker_id
+from kasauti.report.headlines import HEADLINES
+from kasauti.report.numbers import percent
+from kasauti.report.table import metric_table
 
-__all__ = ["GITHUB_BODY_LIMIT", "marker_for", "render_markdown"]
+__all__ = ["GITHUB_BODY_LIMIT", "HEADLINES", "marker_for", "render_markdown"]
 
 # What the renderer aims for, leaving slack below GitHub's hard limit.
 BODY_BUDGET = 64_000
+# The metric table is budgeted first and may take at most this share of the body,
+# so a flood of reasons or safety lines can never push it out.
+TABLE_SHARE = 0.6
 LIST_CAP = 50
-METRIC_CAP = 100
 DETAIL_LINE_CAP = 10
 SHA_CHARS = 7
 HASH_CHARS = 12
@@ -34,17 +38,14 @@ TRUNCATED = (
 )
 _DETAILS_CLOSE = ["", "</details>"]
 
-_HEADLINES: dict[Status, str] = {
-    "pass": "PASS: no blocking change found",
-    "warn": "WARN: a drop was seen but the evidence is weak; this does not block",
-    "fail": "FAIL: this change blocks the merge",
-    "error": "ERROR: too many errors to judge this change",
-}
-
 
 def marker_for(suite: str) -> str:
-    """The hidden comment that identifies this suite's sticky comment."""
-    return f"<!-- kasauti:report suite={marker_token(suite)} -->"
+    """The hidden comment that identifies this suite's sticky comment.
+
+    The readable token is lossy (``a b`` and ``a_b`` share it), so a hash of the
+    exact suite name follows it and every suite gets its own comment.
+    """
+    return f"<!-- kasauti:report suite={marker_id(suite)} -->"
 
 
 def render_markdown(
@@ -59,24 +60,21 @@ def render_markdown(
     base, head = manifests["base"], manifests["head"]
     top = [
         marker_for(head.suite),
-        f"## Kasauti {_HEADLINES[verdict.status]}",
+        f"## Kasauti {HEADLINES[verdict.status]}",
         "",
         f"Suite **{escape_text(head.suite)}** · exit code {verdict.exit_code}"
-        f" · error rate {numbers.percent(cmp.error_rate)}",
+        f" · error rate {percent(cmp.error_rate)}",
         "",
     ]
     footer = ["", _footer(base, head)]
-    budget = Budget(BODY_BUDGET - _cost(top) - _cost(footer) - _cost(["", TRUNCATED]))
+    total = BODY_BUDGET - cost(top) - cost(footer) - cost(["", TRUNCATED])
+    table_budget = Budget(int(total * TABLE_SHARE))
+    table = metric_table(cmp.deltas, table_budget)
+    budget = Budget(total - cost(table))
+    budget.truncated = table_budget.truncated
     body = top + bounded_lines(verdict.reasons, _bullet, budget, cap=LIST_CAP)
     body += _section("Safety failures", cmp.safety_failures, budget)
-    body += _metric_table(cmp.deltas, budget)
-    for delta in cmp.deltas:
-        name = escape_text(delta.metric)
-        body += _section(f"{name}: flipped to fail", delta.flipped_to_fail, budget)
-        body += _section(f"{name}: flipped to pass", delta.flipped_to_pass, budget)
-    body += _section("Added cases", cmp.added, budget)
-    body += _section("Removed cases", cmp.removed, budget)
-    body += _section("Notes", _notes(cmp), budget)
+    body += table + _lists_after_table(cmp, budget)
     if show_inputs and details:
         body += _details(details, budget)
     if budget.truncated:
@@ -88,8 +86,15 @@ def render_markdown(
     return text
 
 
-def _cost(lines: Sequence[str]) -> int:
-    return sum(len(line) + 1 for line in lines)
+def _lists_after_table(cmp: Comparison, budget: Budget) -> list[str]:
+    lines: list[str] = []
+    for delta in cmp.deltas:
+        name = escape_text(delta.metric)
+        lines += _section(f"{name}: flipped to fail", delta.flipped_to_fail, budget)
+        lines += _section(f"{name}: flipped to pass", delta.flipped_to_pass, budget)
+    lines += _section("Added cases", cmp.added, budget)
+    lines += _section("Removed cases", cmp.removed, budget)
+    return lines + _section("Notes", _notes(cmp), budget)
 
 
 def _bullet(item: str) -> str:
@@ -116,61 +121,9 @@ def _notes(cmp: Comparison) -> list[str]:
     return [*cmp.notes, *skipped]
 
 
-def _metric_table(deltas: Sequence[MetricDelta], budget: Budget) -> list[str]:
-    if not deltas:
-        return budget.take(["", "_No metrics were compared._"])
-    show_k = any(d.pass_k is not None for d in deltas)
-    columns = ["Metric", "Kind", "Base", "Head", "Change", "Interval", "P(worse)"]
-    columns += ["Detectable drop", "n"] + (["pass^k"] if show_k else [])
-    head = ["", "### Metrics", "", _row(columns), _row(["---"] * len(columns))]
-    if not budget.fits(head, reserve=2 * MORE_RESERVE):
-        budget.truncated = True
-        return []
-    lines = budget.take(head)
-    shown = 0
-    for delta in deltas:
-        row = _metric_row(delta, show_k)
-        if shown >= METRIC_CAP:
-            break
-        if not budget.fits([row]):
-            budget.truncated = True
-            break
-        lines += budget.take([row])
-        shown += 1
-    if shown < len(deltas):
-        lines += budget.take(["", f"and {len(deltas) - shown} more metric(s) not shown"])
-    return lines
-
-
-def _row(cells: Sequence[str]) -> str:
-    return "| " + " | ".join(cells) + " |"
-
-
-def _metric_row(d: MetricDelta, show_k: bool) -> str:
-    name = escape_text(d.metric)
-    if d.corrected:
-        name += " (corrected)"
-    if d.skipped_reason is not None:
-        name += " (skipped)"
-    cells = [
-        name,
-        escape_text(d.kind),
-        numbers.value(d.base),
-        numbers.value(d.head),
-        numbers.signed(d.delta),
-        numbers.interval(d.low, d.high),
-        numbers.percent(d.p_worse),
-        numbers.value(d.detectable_drop),
-        str(d.n),
-    ]
-    if show_k:
-        cells.append(numbers.percent(d.pass_k))
-    return _row(cells)
-
-
 def _details(details: dict[str, list[str]], budget: Budget) -> list[str]:
     head = ["", f"<details><summary>Check details ({len(details)} cases)</summary>", ""]
-    reserve = MORE_RESERVE + _cost(_DETAILS_CLOSE)
+    reserve = MORE_RESERVE + cost(_DETAILS_CLOSE)
     if not budget.fits(head, reserve=reserve + MORE_RESERVE):
         budget.truncated = True
         return []
