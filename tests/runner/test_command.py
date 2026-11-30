@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import shlex
+import shutil
 import sys
 from pathlib import Path
 
@@ -12,7 +13,13 @@ import pytest
 
 from kasauti.models import Case, TargetSpec
 from kasauti.targets import proc
-from kasauti.targets.command import BASE_ENV_VARS, CommandTarget, build_child_env
+from kasauti.targets.command import (
+    BASE_ENV_VARS,
+    UTF8_ENV,
+    CommandTarget,
+    build_child_env,
+    expand_python,
+)
 from kasauti.targets.factory import make_target
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
@@ -61,11 +68,16 @@ async def test_timeout_sets_error_and_kills_process_tree(tmp_path: Path) -> None
         newline="\n",
     )
     argv = [sys.executable, str(grandchild), str(beat)]
+    # The parent waits for the grandchild's first beat, so a loaded machine cannot
+    # time the call out before the tree exists.
     parent = _script(
         tmp_path,
-        f"import subprocess, time\nsubprocess.Popen({argv!r})\ntime.sleep(60)\n",
+        "import subprocess, time\nfrom pathlib import Path\n"
+        f"subprocess.Popen({argv!r})\n"
+        f"while not Path({str(beat)!r}).exists():\n    time.sleep(0.02)\n"
+        "time.sleep(60)\n",
     )
-    target = _target(parent, tmp_path, timeout_s=1.5, retries=0)
+    target = _target(parent, tmp_path, timeout_s=6, retries=0)
     out = await target.call(CASE, 0)
     assert out.output is None
     assert out.error is not None
@@ -85,6 +97,24 @@ async def test_non_json_stdout_becomes_error_with_first_200_chars(tmp_path: Path
     assert out.error is not None
     assert "N" * 150 + "M" * 50 in out.error
     assert "M" * 51 not in out.error
+
+
+async def test_non_json_stdout_after_a_clean_exit_is_not_retried_and_says_so(
+    tmp_path: Path,
+) -> None:
+    runs = tmp_path / "runs.txt"
+    body = (
+        "from pathlib import Path\n"
+        f"p = Path({str(runs)!r})\n"
+        "p.write_text(p.read_text() + 'x' if p.exists() else 'x')\n"
+        "print('<html>502 Bad Gateway</html>')\n"
+    )
+    out = await _target(_script(tmp_path, body), tmp_path, retries=2).call(CASE, 0)
+    assert out.output is None
+    assert out.error is not None
+    assert out.error.startswith("stdout is not JSON (not retried")
+    assert "502 Bad Gateway" in out.error
+    assert runs.read_text() == "x"
 
 
 async def test_stderr_is_never_stored(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -121,7 +151,7 @@ async def test_child_sees_only_allowlisted_env(
     seen = {k.upper(): v for k, v in out.output.items()}
     assert seen["KASAUTI_ALLOWED_VAR"] == "visible"
     assert "KASAUTI_SECRET_VAR" not in seen
-    allowed = {n.upper() for n in BASE_ENV_VARS} | {"KASAUTI_ALLOWED_VAR"}
+    allowed = {n.upper() for n in (*BASE_ENV_VARS, *UTF8_ENV)} | {"KASAUTI_ALLOWED_VAR"}
     unexpected = {k for k in seen if k not in allowed and not k.startswith("__CF")}
     assert unexpected == set()
 
@@ -129,7 +159,7 @@ async def test_child_sees_only_allowlisted_env(
 def test_build_child_env_filters_source() -> None:
     source = {"PATH": "/bin", "SECRET": "x", "WANTED": "y", "HOME": "/h"}
     env = build_child_env(["WANTED", "ABSENT"], source)
-    assert env == {"PATH": "/bin", "WANTED": "y", "HOME": "/h"}
+    assert env == {"PATH": "/bin", "WANTED": "y", "HOME": "/h", **UTF8_ENV}
 
 
 async def test_missing_executable_is_an_error(tmp_path: Path) -> None:
@@ -141,7 +171,96 @@ async def test_missing_executable_is_an_error(tmp_path: Path) -> None:
 
 async def test_empty_command_is_an_error(tmp_path: Path) -> None:
     out = await _target("   ", tmp_path).call(CASE, 0)
+    assert out.output is None
+    assert out.error == "could not start command: empty command"
+
+
+DEVANAGARI = "नमस्ते दुनिया"
+KANNADA = "ನಮಸ್ಕಾರ ಜಗತ್ತು"
+# The child reads stdin and writes stdout with the platform's default encodings,
+# as an ordinary script does.
+ECHO_CHILD = (
+    "import json, sys\n"
+    "data = json.loads(sys.stdin.read())\n"
+    f"print(json.dumps({{'echo': data['text'], 'kannada': {KANNADA!r}}}, ensure_ascii=False))\n"
+)
+
+
+@pytest.mark.parametrize("text", [DEVANAGARI, KANNADA])
+async def test_non_ascii_input_and_output_survive(tmp_path: Path, text: str) -> None:
+    run = _script(tmp_path, ECHO_CHILD)
+    out = await _target(run, tmp_path, retries=0).call(Case(id="u", input={"text": text}), 0)
+    assert out.error is None
+    assert out.output == {"echo": text, "kannada": KANNADA}
+
+
+def test_child_env_forces_utf8_and_the_allowlist_wins() -> None:
+    env = build_child_env([], {"PATH": "/bin", "PYTHONIOENCODING": "latin-1"})
+    assert env["PYTHONUTF8"] == "1"
+    assert env["PYTHONIOENCODING"] == "utf-8"
+    passed = build_child_env(["PYTHONIOENCODING"], {"PYTHONIOENCODING": "latin-1"})
+    assert passed["PYTHONIOENCODING"] == "latin-1"
+    assert passed["PYTHONUTF8"] == "1"
+
+
+async def test_stdout_that_is_not_utf8_is_an_error(tmp_path: Path) -> None:
+    body = "import sys\nsys.stdout.buffer.write('{\"t\": \"caf\\u00e9\"}'.encode('cp1252'))\n"
+    run = _script(tmp_path, body)
+    out = await _target(run, tmp_path, retries=0).call(CASE, 0)
+    assert out.output is None
     assert out.error is not None
+    assert "UTF-8" in out.error
+
+
+async def test_python_token_runs_the_current_interpreter(tmp_path: Path) -> None:
+    body = "import json, sys\nprint(json.dumps({'exe': sys.executable}))\n"
+    (tmp_path / "exe.py").write_text(body, encoding="utf-8", newline="\n")
+    out = await _target("{python} exe.py", tmp_path, retries=0).call(CASE, 0)
+    assert out.error is None
+    assert Path(out.output["exe"]).name.lower().startswith("python")
+
+
+def _spaced_python(tmp_path: Path) -> Path:
+    """A working interpreter at a path holding a space."""
+    spaced = tmp_path / "py dir"
+    spaced.mkdir()
+    exe = Path(sys.executable)
+    target = spaced / exe.name
+    if sys.platform != "win32":
+        target.symlink_to(exe)
+        return target
+    cfg = Path(sys.prefix) / "pyvenv.cfg"
+    if not cfg.is_file():
+        pytest.skip("needs a virtual environment to copy the interpreter launcher")
+    shutil.copy2(exe, target)
+    shutil.copy2(cfg, spaced / "pyvenv.cfg")
+    return target
+
+
+async def test_python_token_is_one_argument_for_a_path_with_a_space(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spaced = _spaced_python(tmp_path)
+    monkeypatch.setattr(sys, "executable", str(spaced))
+    out = await _target("{python} toy_target.py", FIXTURES, retries=0).call(CASE, 0)
+    assert out.error is None
+    assert out.output == {"answer": 5}
+
+
+def test_expand_python_replaces_whole_arguments_only() -> None:
+    exe = "/opt/my python/bin/python3"
+    argv = expand_python(["{python}", "-c", "print('{python}')", "{python}x"], exe)
+    assert argv == [exe, "-c", "print('{python}')", "{python}x"]
+
+
+async def test_the_fixture_suite_uses_the_python_token() -> None:
+    from kasauti.config import load_config
+
+    config = load_config(FIXTURES / "kasauti.yaml")
+    run = config.suites[0].target.run
+    assert run == "{python} toy_target.py"
+    out = await _target(run, FIXTURES, retries=0).call(CASE, 0)
+    assert out.output == {"answer": 5}
 
 
 async def test_envelope_moves_trace_and_cost(tmp_path: Path) -> None:
