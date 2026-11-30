@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import stat
 from pathlib import Path
 from typing import TypeVar
 
@@ -115,6 +116,35 @@ def read_run(path: Path) -> RunResult:
 
 def read_comparison(path: Path) -> ComparisonFile:
     return read_model(path, ComparisonFile, "comparison file")
+
+
+def _is_link(path: Path) -> bool:
+    """A symlink, or on Windows a directory junction, which redirects writes the same way."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return False  # nothing there yet: it will be created as a plain directory
+    if stat.S_ISLNK(info.st_mode):
+        return True
+    # A junction is a mount-point reparse point (Path.is_junction needs Python 3.12).
+    tag = getattr(info, "st_reparse_tag", 0)
+    return bool(tag) and tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+
+
+def refuse_symlinked_dir(directory: Path) -> None:
+    """Raise ``CliError`` when ``directory`` or a parent inside the working directory is a link.
+
+    A pull request can commit a symlink at ``.kasauti`` or ``.kasauti/out``; writing
+    reports through it would overwrite files anywhere the job can write.
+    """
+    cwd = Path(os.path.abspath(Path.cwd()))
+    # abspath folds ``..`` without following links, so every link on the way is seen.
+    path = Path(os.path.abspath(directory))
+    chain = [path, *path.parents]
+    for candidate in chain:
+        inside = candidate != cwd and candidate.is_relative_to(cwd)
+        if (candidate == path or inside) and _is_link(candidate):
+            raise CliError(f"{directory}: refusing to write through a symlink ({candidate})")
 
 
 def write_text(path: Path, text: str) -> None:

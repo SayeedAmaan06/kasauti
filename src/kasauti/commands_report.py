@@ -2,36 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-
 from kasauti import aggregate
 from kasauti.compare import compare, judge_blocking
 from kasauti.files import ComparisonFile
 from kasauti.gate import decide
-from kasauti.models import (
-    EXIT_ERROR,
-    EXIT_OK,
-    Case,
-    Comparison,
-    GateSpec,
-    RunResult,
-    Verdict,
-)
+from kasauti.models import EXIT_OK, Case, Comparison, GateSpec, RunResult, SuiteConfig, Verdict
 from kasauti.report.json_report import render_json
 from kasauti.report.markdown import render_markdown
 from kasauti.util import canonical_json
 
 DETAIL_VALUE_CHARS = 300
 MAX_DETAIL_CASES = 200
-
-
-def safety_unchecked(head: RunResult) -> list[str]:
-    """Safety cases whose head output errored on some trial, so nothing checked them."""
-    errored = {(o.case_id, o.trial) for o in head.outputs if o.error is not None}
-    found = {
-        s.case_id for s in head.scores if s.tier == "safety" and (s.case_id, s.trial) in errored
-    }
-    return sorted(found)
 
 
 def compare_runs(
@@ -43,16 +24,14 @@ def compare_runs(
     notes: list[str] | None = None,
     head_only: bool = False,
 ) -> ComparisonFile:
-    """``compare`` plus the unchecked safety cases and judge blocking, as ``cmp.json``.
+    """``compare`` plus judge blocking, as ``cmp.json``.
 
     With ``head_only`` the base run is an empty stand-in: the error rate is head's
-    own, since an empty run counts as fully errored.
+    own, since an empty run counts as fully errored. (Shim until ``compare`` takes
+    ``base=None`` for the head-only path: see the CONTRACT-REQUEST to its owner.)
     """
     cmp = compare(base, head, gate)
-    update: dict[str, object] = {
-        "safety_unchecked": safety_unchecked(head),
-        "notes": [*(notes or []), *cmp.notes],
-    }
+    update: dict[str, object] = {"notes": [*(notes or []), *cmp.notes]}
     if head_only:
         update["error_rate"] = aggregate.error_rate(head)
     cmp = cmp.model_copy(update=update)
@@ -66,29 +45,24 @@ def compare_runs(
     )
 
 
-def decide_verdict(cmp: Comparison, gate: GateSpec, blocking: Mapping[str, bool]) -> Verdict:
-    """``gate.decide``, with any unchecked safety case turning the verdict into ``error``.
-
-    ``Comparison.safety_unchecked`` says the gate treats any entry as ``error``;
-    ``decide`` does not read it yet, so this shim does (see the CONTRACT-REQUEST).
-    The gate's own error reasons (an error rate over the limit) come first.
-    """
-    verdict = decide(cmp, gate, judge_blocking=blocking)
-    if not cmp.safety_unchecked:
-        return verdict
-    reason = (
-        f"safety: {len(cmp.safety_unchecked)} safety case(s) could not be checked because "
-        f"the head output errored: {', '.join(cmp.safety_unchecked)}"
+def shortcut_file(
+    suite: SuiteConfig, base: RunResult, head: RunResult, reason: str
+) -> ComparisonFile:
+    """``cmp.json`` for a job that ended without running anything: a pass for ``reason``."""
+    return ComparisonFile(
+        suite=suite.name,
+        comparison=Comparison(deltas=[], notes=[f"{reason}: no target was called"]),
+        gate=suite.gate,
+        manifests={"base": base.manifest, "head": head.manifest},
+        shortcut=reason,
     )
-    kept = verdict.reasons if verdict.status == "error" else []
-    return Verdict(status="error", reasons=[*kept, reason], exit_code=EXIT_ERROR)
 
 
 def verdict_of(file: ComparisonFile) -> Verdict:
     """The verdict a comparison file stands for, derived from the file alone."""
     if file.shortcut is not None:
         return Verdict(status="pass", reasons=[file.shortcut], exit_code=EXIT_OK)
-    verdict = decide_verdict(file.comparison, file.gate, file.judge_blocking)
+    verdict = decide(file.comparison, file.gate, judge_blocking=file.judge_blocking)
     if not file.extra_reasons:
         return verdict
     return verdict.model_copy(update={"reasons": [*verdict.reasons, *file.extra_reasons]})

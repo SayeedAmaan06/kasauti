@@ -10,6 +10,7 @@ import typer
 
 from kasauti import aggregate, commands_suite
 from kasauti.commands_base import guarded
+from kasauti.compare import _detect_threshold as detect_threshold  # CONTRACT-REQUEST: public
 from kasauti.config import ConfigError, check_config, load_config
 from kasauti.files import CliError, read_run
 from kasauti.judge.check import JudgeCheck
@@ -75,6 +76,7 @@ def init(
 def _calibration_problems(checks: list[Check]) -> list[str]:
     problems = []
     for check in checks:
+        # getattr until JudgeCheck declares ``calibration`` (CONTRACT-REQUEST to its owner).
         cal = getattr(check, "calibration", None)
         if (
             isinstance(check, JudgeCheck)
@@ -146,16 +148,6 @@ def validate(config: ConfigOpt = DEFAULT_CONFIG) -> None:
 # --------------------------------------------------------------------------
 
 
-def _detect_threshold(gate: GateSpec) -> float:
-    """The blocking probability the first Holm step uses, as ``compare`` does."""
-    m = sum(
-        1
-        for name, rule in gate.metrics.items()
-        if (rule.max_rise if name in LOWER_IS_BETTER else rule.max_drop) is not None
-    )
-    return 1.0 - (1.0 - gate.p_threshold) / max(1, m)
-
-
 def _units(cases: list[Case]) -> int:
     return len({c.cluster or f"case:{c.id}" for c in cases if c.tier == "quality"})
 
@@ -175,13 +167,16 @@ def trial_discordance(run: RunResult, metric: str) -> float | None:
     return sum(rates) / len(rates)
 
 
-def _drop_line(n: int, discordance: float, gate: GateSpec) -> str:
+def _drop_line(n: int, discordance: float, gate: GateSpec, metric: str) -> str:
+    """The gate's own drop rule: the Holm-adjusted threshold and the metric's tolerance."""
+    tolerance = max(0.0, gate.metrics[metric].max_drop or 0.0)
     drop = detectable_drop(
         n,
         min(discordance, 0.99),
         power=DETECT_POWER,
         seed=gate.seed,
-        p_threshold=_detect_threshold(gate),
+        p_threshold=detect_threshold(gate),
+        max_drop=tolerance,
     )
     shown = "none: the suite is too small" if math.isinf(drop) else f"{drop:.3f}"
     return f"discordance {discordance:.2f}: smallest detectable drop {shown}"
@@ -190,14 +185,15 @@ def _drop_line(n: int, discordance: float, gate: GateSpec) -> str:
 def _metric_lines(metric: str, n: int, run: RunResult | None, gate: GateSpec) -> list[str]:
     measured = trial_discordance(run, metric) if run is not None else None
     if run is not None:
-        values = aggregate.metric_case_values(run, metric)
+        judge = metric in run.manifest.judge_metrics
+        values = aggregate.metric_case_values(run, metric, judge=judge)
         n = len(aggregate.to_units(values, run.clusters)) or n
     lines = [f"{metric}: {n} unit(s)"]
     if measured is not None:
-        return [*lines, f"  {_drop_line(n, measured, gate)} (measured across trials)"]
+        return [*lines, f"  {_drop_line(n, measured, gate, metric)} (measured across trials)"]
     if run is not None:
         lines.append("  the run has one trial, so discordance is not measured; assumed values:")
-    return lines + [f"  {_drop_line(n, d, gate)}" for d in DEFAULT_DISCORDANCE]
+    return lines + [f"  {_drop_line(n, d, gate, metric)}" for d in DEFAULT_DISCORDANCE]
 
 
 @guarded
