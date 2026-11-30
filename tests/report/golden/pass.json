@@ -1,0 +1,87 @@
+{
+  "comparison": {
+    "added": [],
+    "deltas": [
+      {
+        "base": 1.0,
+        "corrected": false,
+        "delta": 0.0,
+        "detectable_drop": 0.075,
+        "flipped_to_fail": [],
+        "flipped_to_pass": [],
+        "head": 1.0,
+        "high": 0.045,
+        "kind": "binary",
+        "low": -0.045,
+        "metric": "answer",
+        "n": 40,
+        "p_worse": 0.5,
+        "pass_k": null,
+        "skipped_reason": null
+      },
+      {
+        "base": 12.0,
+        "corrected": false,
+        "delta": 0.0,
+        "detectable_drop": null,
+        "flipped_to_fail": [],
+        "flipped_to_pass": [],
+        "head": 12.0,
+        "high": 0.0,
+        "kind": "graded",
+        "low": 0.0,
+        "metric": "latency_ms",
+        "n": 40,
+        "p_worse": 0.5,
+        "pass_k": null,
+        "skipped_reason": null
+      }
+    ],
+    "error_rate": 0.0,
+    "notes": [],
+    "removed": [],
+    "safety_failures": []
+  },
+  "manifests": {
+    "base": {
+      "calibrations": {},
+      "cases_hash": "79ac288a817da0ab0568c73b55509346d987da2ccfe99ad0a1960bbc23e64b86",
+      "git_sha": "0000000000000000000000000000000000000000",
+      "judge_metrics": [],
+      "kasauti_version": "0.1.0",
+      "models": {},
+      "rubric_hashes": {},
+      "schema_version": 1,
+      "seed": 0,
+      "split": "dev",
+      "started_at": "2026-12-01T06:00:00Z",
+      "suite": "toy",
+      "target_fingerprint": "base",
+      "trials": 1
+    },
+    "head": {
+      "calibrations": {},
+      "cases_hash": "79ac288a817da0ab0568c73b55509346d987da2ccfe99ad0a1960bbc23e64b86",
+      "git_sha": "0000000000000000000000000000000000000000",
+      "judge_metrics": [],
+      "kasauti_version": "0.1.0",
+      "models": {},
+      "rubric_hashes": {},
+      "schema_version": 1,
+      "seed": 0,
+      "split": "dev",
+      "started_at": "2026-12-01T06:00:00Z",
+      "suite": "toy",
+      "target_fingerprint": "base",
+      "trials": 1
+    }
+  },
+  "schema_version": 1,
+  "verdict": {
+    "exit_code": 0,
+    "reasons": [
+      "no gated metric dropped"
+    ],
+    "status": "pass"
+  }
+}
