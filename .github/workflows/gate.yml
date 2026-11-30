@@ -43,7 +43,7 @@ on:
         description: Repository holding this workflow and the Action.
         type: string
         required: false
-        default: SophyXis/kasauti
+        default: SayeedAmaan06/kasauti
       kasauti-ref:
         description: Full commit SHA of the Action to run. Empty means the commit this workflow was called at.
         type: string
