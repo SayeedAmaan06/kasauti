@@ -15,7 +15,7 @@ from collections.abc import Iterable, Mapping
 from typing import NamedTuple
 
 from kasauti.models import COST_METRIC, LATENCY_METRIC, RunResult
-from kasauti.stats.reliability import pass_k
+from kasauti.stats.reliability import outcome_consistency, pass_k
 
 # Metrics derived from every output rather than scored by a check.
 DERIVED_METRICS: tuple[str, ...] = (COST_METRIC, LATENCY_METRIC)
@@ -119,16 +119,15 @@ def trial_outcomes(run: RunResult, metric: str, trials: int) -> list[list[bool]]
 def reliability(run: RunResult, metric: str, trials: int) -> tuple[float | None, float | None]:
     """``(pass_k, consistency)`` for ``metric``; both None with one trial or no full case.
 
-    ``pass_k`` is ``stats.reliability.pass_k`` with ``k = trials``. ``consistency`` is
-    the share of cases whose trials all agree (all pass or all fail).
+    ``pass_k`` is ``stats.reliability.pass_k`` with ``k = trials``; ``consistency`` is
+    ``stats.reliability.outcome_consistency``, the share of cases whose trials all agree.
     """
     if trials <= 1:
         return None, None
     outcomes = trial_outcomes(run, metric, trials)
     if not outcomes:
         return None, None
-    agree = sum(all(o) or not any(o) for o in outcomes)
-    return pass_k(outcomes, trials), agree / len(outcomes)
+    return pass_k(outcomes, trials), outcome_consistency(outcomes)
 
 
 def error_rate(run: RunResult) -> float:
@@ -160,3 +159,42 @@ def safety_failures(run: RunResult) -> list[tuple[str, str, int]]:
         for r in s.results
         if not r.passed
     ]
+
+
+def safety_unchecked(run: RunResult) -> list[str]:
+    """Sorted ids of safety-tier cases nothing verified in this run.
+
+    A case is unchecked when its output errored on any trial, or when it has no check
+    result at all on any trial.
+    """
+    errored = errored_outputs(run)
+    has_results: dict[str, bool] = {}
+    broken: set[str] = set()
+    for s in run.scores:
+        if s.tier != "safety":
+            continue
+        has_results[s.case_id] = has_results.get(s.case_id, False) or bool(s.results)
+        if (s.case_id, s.trial) in errored:
+            broken.add(s.case_id)
+    return sorted(broken | {case_id for case_id, ok in has_results.items() if not ok})
+
+
+def safety_report(base: RunResult, head: RunResult) -> tuple[list[str], list[str]]:
+    """Head safety failures as ``<case id>: <check> (trial <n>)``, plus a pre-dating note.
+
+    A failure whose case and check also fail in base, on any trial, still counts: the
+    note says it pre-dates this change.
+    """
+    head_failures = safety_failures(head)
+    failures = [f"{case}: {check} (trial {trial})" for case, check, trial in head_failures]
+    in_base = {(case, check) for case, check, _ in safety_failures(base)}
+    old = sorted(
+        {f"{case}: {check}" for case, check, _ in head_failures if (case, check) in in_base}
+    )
+    notes: list[str] = []
+    if old:
+        notes.append(
+            f"{len(old)} safety failure(s) also fail in base and pre-date this change: "
+            + ", ".join(old)
+        )
+    return failures, notes

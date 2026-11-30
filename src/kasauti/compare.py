@@ -24,9 +24,8 @@ from kasauti.models import (
     RunManifest,
     RunResult,
 )
-from kasauti.stats._special import t_ppf
 from kasauti.stats.paired import Paired, paired_binary, paired_graded
-from kasauti.stats.power import detectable_drop
+from kasauti.stats.power import detectable_drop, detectable_drop_graded
 
 # The detectable drop is the smallest true drop caught this often.
 DETECT_POWER = 0.8
@@ -71,6 +70,8 @@ class _Context:
     gate: GateSpec
     # Blocking probability used for the detectable drop, adjusted for the Holm family.
     detect_threshold: float
+    # Gated tolerance per metric (max_drop, or max_rise for cost and latency), at least 0.
+    limits: Mapping[str, float]
 
 
 def compare(base: RunResult, head: RunResult, gate: GateSpec) -> Comparison:
@@ -88,6 +89,7 @@ def compare(base: RunResult, head: RunResult, gate: GateSpec) -> Comparison:
         clusters={**base.clusters, **head.clusters},
         gate=gate,
         detect_threshold=_detect_threshold(gate),
+        limits=_limits(gate),
     )
     notes: list[str] = []
     deltas: list[MetricDelta] = []
@@ -96,13 +98,14 @@ def compare(base: RunResult, head: RunResult, gate: GateSpec) -> Comparison:
         d = _compare_metric(metric, base, head, ctx, notes)
         if d is not None:
             deltas.append(d)
-    failures, safety_notes = _safety(base, head)
+    failures, safety_notes = aggregate.safety_report(base, head)
     base_ids, head_ids = aggregate.case_ids(base), aggregate.case_ids(head)
     return Comparison(
         deltas=deltas,
         added=sorted(head_ids - base_ids),
         removed=sorted(base_ids - head_ids),
         safety_failures=failures,
+        safety_unchecked=aggregate.safety_unchecked(head),
         error_rate=max(aggregate.error_rate(base), aggregate.error_rate(head)),
         notes=notes + safety_notes,
     )
@@ -122,17 +125,22 @@ def judge_blocking(head: RunManifest) -> dict[str, bool]:
     return result
 
 
+def _limits(gate: GateSpec) -> dict[str, float]:
+    limits: dict[str, float] = {}
+    for name, rule in gate.metrics.items():
+        limit = rule.max_rise if name in LOWER_IS_BETTER else rule.max_drop
+        if limit is not None:
+            limits[name] = max(0.0, limit)
+    return limits
+
+
 def _detect_threshold(gate: GateSpec) -> float:
     """``1 - (1 - p_threshold) / m`` over the ``m`` gated comparison metrics.
 
     The Holm step-down tests the first metric at ``alpha / m``, so this keeps the
     printed detectable drop from being optimistic for a suite with several rules.
     """
-    m = sum(
-        1
-        for name, rule in gate.metrics.items()
-        if (rule.max_rise if name in LOWER_IS_BETTER else rule.max_drop) is not None
-    )
+    m = len(_limits(gate))
     return 1.0 - (1.0 - gate.p_threshold) / max(1, m)
 
 
@@ -223,7 +231,7 @@ def _metric_delta(metric: str, base: _Side, head: _Side, ctx: _Context) -> Metri
         high=stats.high if finite and pairing.n else None,
         p_worse=p_worse,
         n=pairing.n,
-        detectable_drop=None if skipped else _detectable(kind, pairing, ctx),
+        detectable_drop=None if skipped else _detectable(kind, pairing, ctx, metric),
         flipped_to_fail=flipped_to_fail,
         flipped_to_pass=flipped_to_pass,
         skipped_reason=skipped,
@@ -253,7 +261,7 @@ def _paired_stats(kind: MetricKind, pairing: _Pairing, gate: GateSpec) -> Paired
         return Paired(delta=0.0, low=0.0, high=0.0, p_worse=0.5)
     if kind == "binary":
         return paired_binary(*_counts(pairing), draws=gate.draws, seed=gate.seed)
-    return paired_graded(pairing.diffs, level=LEVEL)
+    return paired_graded(pairing.diffs, level=LEVEL, seed=gate.seed)
 
 
 def _flips(kind: MetricKind, pairing: _Pairing) -> tuple[list[str], list[str]]:
@@ -270,41 +278,54 @@ def _flips(kind: MetricKind, pairing: _Pairing) -> tuple[list[str], list[str]]:
     return sorted(to_fail), sorted(to_pass)
 
 
-def _detectable(kind: MetricKind, pairing: _Pairing, ctx: _Context) -> float | None:
-    """The detectable drop at the Holm-adjusted threshold; None when none exists."""
+def _detectable(kind: MetricKind, pairing: _Pairing, ctx: _Context, metric: str) -> float | None:
+    """The detectable drop at the Holm-adjusted threshold; None when none exists.
+
+    It counts the metric's own gated tolerance (``max_drop``, or ``max_rise`` for cost
+    and latency; 0.0 when ungated), since a drop inside the tolerance never fails.
+    """
     threshold = ctx.detect_threshold
+    limit = ctx.limits.get(metric, 0.0)
     if pairing.n == 0 or not 0.5 <= threshold < 1.0:
         return None
     if kind == "graded":
-        return _graded_detectable(pairing.diffs, threshold)
+        return _graded_detectable(pairing.diffs, threshold, limit)
     _, n10, n01, _ = _counts(pairing)
     discordance = (n10 + n01) / pairing.n
-    if discordance >= 1.0:
+    if discordance >= 1.0 or limit >= 1.0:
         return None
     drop = detectable_drop(
-        pairing.n, discordance, power=DETECT_POWER, seed=ctx.gate.seed, p_threshold=threshold
+        pairing.n,
+        discordance,
+        power=DETECT_POWER,
+        seed=ctx.gate.seed,
+        p_threshold=threshold,
+        max_drop=limit,
     )
     return drop if math.isfinite(drop) else None
 
 
-def _graded_detectable(diffs: list[float], threshold: float) -> float | None:
-    """Smallest true mean change a one-sided paired t-test would catch with 80% power.
+def _graded_detectable(diffs: list[float], threshold: float, limit: float) -> float | None:
+    """``stats.power.detectable_drop_graded`` on the suite's own spread of differences.
 
-    The standard paired-t power formula, with the suite's own spread of differences:
-    ``(t_{threshold, n-1} + t_{power, n-1}) * sd / sqrt(n)``, where ``threshold`` is the
-    Holm-adjusted blocking probability (one-sided level ``1 - threshold``). None when
-    fewer than two units or zero spread leave the spread unknown.
+    That formula is linear in ``sd`` and ``max_drop`` together, and it takes a
+    tolerance below 1, so both are divided by a common scale first and the result is
+    multiplied back. That keeps it valid for latency in milliseconds.
     """
     n = len(diffs)
     if n < 2:
         return None
     mean = math.fsum(diffs) / n
     sd = math.sqrt(math.fsum((d - mean) ** 2 for d in diffs) / (n - 1))
-    if sd == 0.0:
-        return None
-    df = n - 1
-    drop = (t_ppf(threshold, df) + t_ppf(DETECT_POWER, df)) * sd / math.sqrt(n)
-    return drop if math.isfinite(drop) else None
+    scale = max(1.0, 2.0 * limit)
+    drop = detectable_drop_graded(
+        n,
+        sd / scale,
+        power=DETECT_POWER,
+        p_threshold=threshold,
+        max_drop=limit / scale,
+    )
+    return drop * scale if math.isfinite(drop) else None
 
 
 # --------------------------------------------------------------------------
@@ -368,29 +389,3 @@ def _maybe_correct(
         update["low"] = max(-1.0, change - math.hypot((d.delta - d.low) / youden, extra))
         update["high"] = min(1.0, change + math.hypot((d.high - d.delta) / youden, extra))
     return d.model_copy(update=update)
-
-
-# --------------------------------------------------------------------------
-# Safety
-# --------------------------------------------------------------------------
-
-
-def _safety(base: RunResult, head: RunResult) -> tuple[list[str], list[str]]:
-    """Head safety failures as ``<case id>: <check> (trial <n>)``, plus a pre-dating note.
-
-    A failure whose case and check also fail in base, on any trial, still counts: the
-    note says it pre-dates this change.
-    """
-    head_failures = aggregate.safety_failures(head)
-    failures = [f"{case}: {check} (trial {trial})" for case, check, trial in head_failures]
-    in_base = {(case, check) for case, check, _ in aggregate.safety_failures(base)}
-    old = sorted(
-        {f"{case}: {check}" for case, check, _ in head_failures if (case, check) in in_base}
-    )
-    notes: list[str] = []
-    if old:
-        notes.append(
-            f"{len(old)} safety failure(s) also fail in base and pre-date this change: "
-            + ", ".join(old)
-        )
-    return failures, notes

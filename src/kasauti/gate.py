@@ -1,11 +1,13 @@
 """Turn a comparison into a verdict, following "Gate order" in AGENTS.md.
 
-The first rule that matches wins: ``error``, then ``fail``, then ``warn``, then
-``pass``. The comparison rule (``max_drop`` / ``max_rise``) is judged as a family: a
-Holm step-down over every gated metric with such a rule that was not skipped, with
-``p = 1 - p_worse`` and ``alpha = 1 - gate.p_threshold``. Safety, ``min``, ``max`` and
-the error rule sit outside the family. Reasons name the metric and its numbers, never
-case inputs or outputs.
+The first rule that matches wins: ``error`` (error rate over the limit, then any
+unchecked safety case), then ``fail``, then ``warn``, then ``pass``. The comparison
+rule (``max_drop`` / ``max_rise``) is judged as a family: a Holm step-down over every
+gated metric with such a rule that was not skipped, with ``p = 1 - p_worse`` and
+``alpha = 1 - gate.p_threshold``. The ``cost_usd`` and ``latency_ms`` ``max_rise``
+rules are members of that family too. Safety, ``min``, ``max`` and the error rule sit
+outside it. A gated metric with no head results fails. Reasons name the metric and its
+numbers, never case inputs or outputs.
 """
 
 from __future__ import annotations
@@ -55,6 +57,12 @@ def decide(
             f"above max_error_rate {gate.max_error_rate:.1%}; quality changes are not judged"
         )
         return Verdict(status="error", reasons=[reason], exit_code=EXIT_ERROR)
+    if cmp.safety_unchecked:
+        reason = (
+            f"safety: {len(cmp.safety_unchecked)} safety case(s) were not checked because "
+            f"head errored or produced no check result: {', '.join(cmp.safety_unchecked)}"
+        )
+        return Verdict(status="error", reasons=[reason], exit_code=EXIT_ERROR)
     by_metric = {d.metric: d for d in cmp.deltas}
     findings = [_Finding("fail", f"safety: {failure}") for failure in cmp.safety_failures]
     findings += _rule_findings(by_metric, gate)
@@ -98,9 +106,9 @@ def _rule_findings(by_metric: Mapping[str, MetricDelta], gate: GateSpec) -> list
         findings += _direction_findings(name, rule)
         d = by_metric.get(name)
         if d is None:
-            findings.append(
-                _Finding("warn", f"{name}: gated metric is absent from the comparison", name)
-            )
+            # No metric attached: a missing result is not a judge measurement, so no cap.
+            text = f"{name}: the metric is gated but head produced no results for it"
+            findings.append(_Finding("fail", text))
             continue
         if rule.min is not None and d.head < rule.min:
             text = f"{name}: head {d.head:.4g} is under min {rule.min:g} (base {d.base:.4g})"
