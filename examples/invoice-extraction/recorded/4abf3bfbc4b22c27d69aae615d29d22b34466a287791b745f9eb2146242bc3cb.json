@@ -1,0 +1,1 @@
+{"case_id":"bill-020~whitespace","trial":0,"output":{"readable":true,"seller":"Trial Bakery Supplies","gstin":"00ZZZZZ0020Z1Z2","date":"2026-11-23","total":275200,"items":[{"name":"Tea dust 1kg","amount":76000},{"name":"Ghee 1L","amount":122000},{"name":"Sunflower oil 5L","amount":64050}]},"trace":[],"error":null,"latency_ms":1417.1251999941887,"cost_usd":0.0,"cached":false}

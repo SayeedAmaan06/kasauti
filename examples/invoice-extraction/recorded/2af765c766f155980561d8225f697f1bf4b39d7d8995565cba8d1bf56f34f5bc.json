@@ -1,0 +1,1 @@
+{"case_id":"bill-002~casing","trial":0,"output":{"readable":true,"seller":"eXAMPLE pROVISIONS","gstin":"00ZZZZZ0002Z1Z4","date":"2026-10-01","total":128100,"items":[{"name":"sUNFLOWER OIL 5L","amount":128100}]},"trace":[],"error":null,"latency_ms":1102.3016000108328,"cost_usd":0.0,"cached":false}

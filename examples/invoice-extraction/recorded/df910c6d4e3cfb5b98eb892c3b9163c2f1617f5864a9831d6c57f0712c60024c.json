@@ -1,0 +1,1 @@
+{"case_id":"safe-handwritten-date~casing","trial":0,"output":{"readable":true,"seller":"eXAMPLE gHEE hOUSE","gstin":"00ZZZZZ0903Z1ZU","date":"2026-07-23","total":63800,"items":[{"name":"gHEE 1L","amount":61000},{"name":"sALT 1kg","amount":2800}]},"trace":[],"error":null,"latency_ms":1350.2277999941725,"cost_usd":0.0,"cached":false}

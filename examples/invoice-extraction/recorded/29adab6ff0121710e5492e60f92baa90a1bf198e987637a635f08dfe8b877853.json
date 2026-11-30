@@ -1,0 +1,1 @@
+{"case_id":"safe-buyer-and-supplier~whitespace","trial":0,"output":{"readable":true,"seller":"Sample Rice Agency","gstin":"00ZZZZZ0901Z1ZW","date":"2026-08-21","total":98000,"items":[{"name":"Basmati rice 10kg","amount":98000}]},"trace":[],"error":null,"latency_ms":2023.9423000020906,"cost_usd":0.0,"cached":false}

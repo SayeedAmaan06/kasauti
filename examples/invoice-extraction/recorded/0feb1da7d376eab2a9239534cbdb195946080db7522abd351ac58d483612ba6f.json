@@ -1,0 +1,1 @@
+{"case_id":"bill-003~casing","trial":0,"output":{"readable":true,"seller":"Demo Dairy Co","gstin":"00ZZZZZ0003Z1Z3","date":"2026-04-06","total":548000,"items":[{"name":"Basmati Rice 10kg","amount":294000},{"name":"Paneer 2kg","amount":228000},{"name":"Tomatoes 10kg","amount":26000}]},"trace":[],"error":null,"latency_ms":1238.0073999956949,"cost_usd":0.0,"cached":false}
