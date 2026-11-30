@@ -15,6 +15,7 @@ class ToolCalledWith(BaseCheck):
     value (normalised strings, exact numbers). Other arguments may be present."""
 
     name = "tool_called_with"
+    required_params = frozenset({"name", "args"})
 
     def __init__(self, spec: CheckSpec) -> None:
         super().__init__(spec)

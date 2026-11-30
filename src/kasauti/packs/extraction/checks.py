@@ -56,6 +56,7 @@ class GstinValid(BaseCheck):
     """The field holds a valid GSTIN. ``allow_missing: true`` also passes null or ""."""
 
     name = "gstin_valid"
+    optional_params = frozenset({"allow_missing"})
 
     def __init__(self, spec: CheckSpec) -> None:
         super().__init__(spec)
@@ -89,6 +90,7 @@ class LineItemsSum(BaseCheck):
     """
 
     name = "line_items_sum"
+    optional_params = frozenset({"items", "amount", "total", "tolerance"})
 
     def __init__(self, spec: CheckSpec) -> None:
         super().__init__(spec)

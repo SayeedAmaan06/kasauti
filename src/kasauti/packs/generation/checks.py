@@ -20,6 +20,7 @@ class LengthWithin(BaseCheck):
     ``max_chars``. A non-string value is measured as its JSON text."""
 
     name = "length_within"
+    optional_params = frozenset({"min_words", "max_words", "min_chars", "max_chars"})
 
     def __init__(self, spec: CheckSpec) -> None:
         super().__init__(spec)
@@ -55,6 +56,8 @@ class MustInclude(BaseCheck):
     """Every regex in ``patterns`` appears. Scores the share found; passes only when all do."""
 
     name = "must_include"
+    required_params = frozenset({"patterns"})
+    optional_params = frozenset({"ignore_case"})
 
     def __init__(self, spec: CheckSpec) -> None:
         super().__init__(spec)

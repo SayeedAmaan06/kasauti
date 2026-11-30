@@ -15,6 +15,8 @@ class LabelInSet(BaseCheck):
     """The field is a string from ``labels``. ``ignore_case: true`` compares normalised text."""
 
     name = "label_in_set"
+    required_params = frozenset({"labels"})
+    optional_params = frozenset({"ignore_case"})
 
     def __init__(self, spec: CheckSpec) -> None:
         super().__init__(spec)
