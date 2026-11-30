@@ -1,0 +1,179 @@
+"""Load and check ``kasauti.yaml``.
+
+Every error names the file and the YAML line of the offending key. The YAML is
+composed into nodes first (no tags are constructed), so a pydantic error
+location can be walked back to a line.
+"""
+
+from __future__ import annotations
+
+import difflib
+import logging
+from collections.abc import Collection, Sequence
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import ValidationError
+
+from kasauti.loader import UnsafeGlobError, expand_globs
+from kasauti.models import LOWER_IS_BETTER, KasautiConfig, SuiteConfig
+
+logger = logging.getLogger("kasauti.config")
+
+Loc = Sequence[str | int]
+
+
+class ConfigError(ValueError):
+    """``kasauti.yaml`` is missing or invalid. Each line names ``file:line``."""
+
+
+def _step(node: yaml.Node, step: str | int) -> tuple[yaml.Node, yaml.Node] | None:
+    """``(node to report, child)`` for one location step, or None when absent."""
+    if isinstance(node, yaml.MappingNode):
+        for key, value in node.value:
+            if isinstance(key, yaml.ScalarNode) and key.value == str(step):
+                return key, value
+        return None
+    is_index = isinstance(node, yaml.SequenceNode) and isinstance(step, int)
+    if is_index and 0 <= int(step) < len(node.value):
+        child: yaml.Node = node.value[int(step)]
+        return child, child
+    return None
+
+
+def _line_of(node: yaml.Node, loc: Loc) -> int:
+    """1-based line of the deepest key in ``loc`` that exists in the YAML tree."""
+    line = node.start_mark.line + 1
+    for step in loc:
+        found = _step(node, step)
+        if found is None:
+            break
+        line = found[0].start_mark.line + 1
+        node = found[1]
+    return line
+
+
+def _compose(path: Path, text: str) -> tuple[yaml.Node, Any]:
+    try:
+        node = yaml.compose(text, Loader=yaml.SafeLoader)
+        data = yaml.safe_load(text)
+    except yaml.MarkedYAMLError as err:
+        mark = err.problem_mark or err.context_mark
+        line = mark.line + 1 if mark is not None else 1
+        problem = err.problem or err.context or "cannot parse"
+        raise ConfigError(f"{path}:{line}: invalid YAML: {problem}") from None
+    except yaml.YAMLError as err:
+        raise ConfigError(f"{path}: invalid YAML: {type(err).__name__}") from None
+    if node is None or not isinstance(node, yaml.MappingNode) or not isinstance(data, dict):
+        raise ConfigError(f"{path}:1: the top level must be a mapping with a 'suites' key")
+    return node, data
+
+
+def _format_errors(path: Path, node: yaml.Node, err: ValidationError) -> str:
+    lines = []
+    for item in err.errors():
+        loc = item["loc"]
+        where = ".".join(str(p) for p in loc) or "config"
+        msg = item["msg"].removeprefix("Value error, ")
+        lines.append(f"{path}:{_line_of(node, loc)}: {where}: {msg}")
+    return "\n".join(lines)
+
+
+def _unknown_check_message(name: str, known: Collection[str]) -> str:
+    close = difflib.get_close_matches(name, list(known), n=1)
+    if close:
+        return f"unknown check {name!r}; did you mean {close[0]!r}?"
+    return f"unknown check {name!r}; known checks: {', '.join(sorted(known))}"
+
+
+def _unknown_in_suite(suite: SuiteConfig, known: Collection[str]) -> list[tuple[int, str]]:
+    """``(check index, message)`` for each check name not in ``known``."""
+    return [
+        (j, _unknown_check_message(spec.check, known))
+        for j, spec in enumerate(suite.checks)
+        if spec.check not in known
+    ]
+
+
+def _unknown_checks(config: KasautiConfig, known: Collection[str]) -> list[tuple[Loc, str]]:
+    return [
+        (("suites", i, "checks", j, "check"), msg)
+        for i, suite in enumerate(config.suites)
+        for j, msg in _unknown_in_suite(suite, known)
+    ]
+
+
+def load_config(path: Path, *, known_checks: Collection[str] | None = None) -> KasautiConfig:
+    """Parse and validate ``kasauti.yaml``. Raises ``ConfigError`` naming file and line."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise ConfigError(f"{path}: config file not found") from None
+    node, data = _compose(path, text)
+    try:
+        config = KasautiConfig.model_validate(data)
+    except ValidationError as err:
+        raise ConfigError(_format_errors(path, node, err)) from err
+    if known_checks is not None:
+        unknown = _unknown_checks(config, known_checks)
+        if unknown:
+            raise ConfigError(
+                "\n".join(f"{path}:{_line_of(node, loc)}: {msg}" for loc, msg in unknown)
+            )
+    logger.debug("loaded %d suite(s) from %s", len(config.suites), path)
+    return config
+
+
+def _gate_problems(suite: SuiteConfig) -> list[str]:
+    produced = {spec.metric_name for spec in suite.checks} | LOWER_IS_BETTER
+    problems: list[str] = []
+    for metric, rule in suite.gate.metrics.items():
+        if metric not in produced:
+            problems.append(f"gated metric {metric!r} is produced by no check")
+        if metric in LOWER_IS_BETTER:
+            wrong = [k for k in ("min", "max_drop") if getattr(rule, k) is not None]
+            fix = "use max / max_rise"
+        else:
+            wrong = [k for k in ("max", "max_rise") if getattr(rule, k) is not None]
+            fix = "use min / max_drop"
+        if wrong:
+            direction = "lower" if metric in LOWER_IS_BETTER else "higher"
+            problems.append(
+                f"metric {metric!r} is {direction}-is-better but sets {' and '.join(wrong)}; {fix}"
+            )
+    return problems
+
+
+def _fingerprint_problems(suite: SuiteConfig, root: Path) -> list[str]:
+    problems: list[str] = []
+    for pattern in suite.fingerprint:
+        try:
+            matches = expand_globs([pattern], root)
+        except UnsafeGlobError as err:
+            problems.append(str(err))
+            continue
+        if not matches[pattern]:
+            problems.append(f"fingerprint glob {pattern!r} matches no file")
+    return problems
+
+
+def check_config(
+    config: KasautiConfig, root: Path, *, known_checks: Collection[str] | None = None
+) -> list[str]:
+    """Semantic problems a valid config can still have, one readable line each.
+
+    ``root`` is the directory holding ``kasauti.yaml``: relative paths resolve
+    against it.
+    """
+    problems: list[str] = []
+    for suite in config.suites:
+        found: list[str] = []
+        if not (root / suite.cases).is_file():
+            found.append(f"cases file {suite.cases!r} not found")
+        if known_checks is not None:
+            found += [msg for _, msg in _unknown_in_suite(suite, known_checks)]
+        found += _gate_problems(suite)
+        found += _fingerprint_problems(suite, root)
+        problems += [f"suite {suite.name!r}: {p}" for p in found]
+    return problems
