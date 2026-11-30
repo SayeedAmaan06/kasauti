@@ -1,0 +1,95 @@
+"""Versioned yes/no rubrics for the LLM judge.
+
+A rubric file is YAML::
+
+    name: support-reply
+    version: 3
+    criteria:
+      - id: refund
+        question: Does the reply mention a refund?
+
+``rubric_hash`` covers the rubric and the judge prompt, response schema and format
+version, so any change that could move a verdict changes the hash and voids an old
+calibration.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import Field, ValidationError, field_validator, model_validator
+
+from kasauti.judge import prompt
+from kasauti.models import Model
+from kasauti.util import canonical_json, sha256_hex
+
+
+class Criterion(Model):
+    id: str = Field(min_length=1, pattern=r"^\S+$")
+    question: str = Field(min_length=1)
+
+
+class Rubric(Model):
+    name: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    criteria: tuple[Criterion, ...] = Field(min_length=1)
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def _version_as_text(cls, value: Any) -> Any:
+        # YAML reads 1.10 as the float 1.1 and yes/true as bools: refuse both.
+        if isinstance(value, bool | float):
+            raise ValueError("version must be an integer or a quoted string")
+        return str(value) if isinstance(value, int) else value
+
+    @model_validator(mode="after")
+    def _unique_ids(self) -> Rubric:
+        ids = [c.id for c in self.criteria]
+        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        if duplicates:
+            raise ValueError(f"duplicate criterion id(s): {', '.join(duplicates)}")
+        return self
+
+
+def load_rubric(path: Path | str) -> Rubric:
+    """Read and validate a rubric file. Errors name the file."""
+    path = Path(path)
+    with path.open(encoding="utf-8") as handle:
+        text = handle.read()
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError:
+        data = _BAD_YAML
+    if data is _BAD_YAML:
+        raise ValueError(f"{path.name}: invalid YAML")
+    if not isinstance(data, dict):
+        raise ValueError(f"{path.name}: a rubric must be a YAML mapping")
+    try:
+        return Rubric.model_validate(data)
+    except ValidationError as exc:
+        raise ValueError(f"{path.name}: invalid rubric: {_summarise(exc)}") from None
+
+
+_BAD_YAML = object()
+
+
+def _summarise(exc: ValidationError) -> str:
+    """Field locations and messages only, never the offending values."""
+    return "; ".join(
+        f"{'.'.join(str(part) for part in err['loc']) or 'rubric'}: {err['msg']}"
+        for err in exc.errors()
+    )
+
+
+def rubric_hash(rubric: Rubric) -> str:
+    """SHA-256 over the rubric and everything in the judge call that could change a verdict."""
+    material = {
+        "rubric": rubric.model_dump(mode="json"),
+        "format_version": prompt.FORMAT_VERSION,
+        "system": prompt.SYSTEM_TEMPLATE,
+        "user": prompt.USER_TEMPLATE,
+        "schema": prompt.response_schema(rubric),
+    }
+    return sha256_hex(canonical_json(material))
