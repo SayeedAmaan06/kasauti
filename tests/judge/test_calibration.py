@@ -25,7 +25,14 @@ RUBRIC = Rubric(
 HASH = rubric_hash(RUBRIC)
 
 
-def _cal(q0: float = 0.9, q1: float = 0.9, n0: int = 30, n1: int = 30, **kw: str) -> Calibration:
+def _cal(
+    q0: float = 0.9,
+    q1: float = 0.9,
+    n0: int = 30,
+    n1: int = 30,
+    threshold: float = 1.0,
+    **kw: str,
+) -> Calibration:
     return Calibration(
         q0=q0,
         q1=q1,
@@ -33,6 +40,7 @@ def _cal(q0: float = 0.9, q1: float = 0.9, n0: int = 30, n1: int = 30, **kw: str
         n1=n1,
         rubric_hash=kw.get("rubric_hash", HASH),
         model=kw.get("model", "gpt-4o"),
+        threshold=threshold,
     )
 
 
@@ -57,6 +65,20 @@ def test_fewer_than_50_labels_cannot_block() -> None:
 def test_other_rubric_hash_or_model_cannot_block() -> None:
     assert judge_can_block(_cal(rubric_hash="0" * 64), HASH, "gpt-4o") is False
     assert judge_can_block(_cal(model="gpt-4o-mini"), HASH, "gpt-4o") is False
+
+
+# Lead decision after A4's CONTRACT-REQUEST: both classes need real support.
+def test_lopsided_labels_cannot_block() -> None:
+    assert judge_can_block(_cal(n0=48, n1=2), HASH, "gpt-4o") is False
+    assert judge_can_block(_cal(n0=31, n1=19), HASH, "gpt-4o") is False
+    assert judge_can_block(_cal(n0=30, n1=20), HASH, "gpt-4o") is True
+
+
+# Lead decision after A4's CONTRACT-REQUEST: a calibration covers one threshold.
+def test_calibration_at_another_threshold_cannot_block() -> None:
+    assert judge_can_block(_cal(), HASH, "gpt-4o", threshold=0.5) is False
+    assert judge_can_block(_cal(threshold=0.5), HASH, "gpt-4o", threshold=0.5) is True
+    assert judge_can_block(_cal(threshold=0.5), HASH, "gpt-4o") is False
 
 
 def test_weak_judge_cannot_block() -> None:

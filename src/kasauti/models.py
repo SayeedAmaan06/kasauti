@@ -107,6 +107,9 @@ class Calibration(Model):
 
     ``q1`` is sensitivity (judge says yes when the human says yes) on ``n1``
     positive labels; ``q0`` is specificity on ``n0`` negative labels.
+    ``threshold`` is the share of criteria that had to pass for the judge to
+    say yes while it was measured; a check run at another threshold makes a
+    different decision, which this calibration does not cover.
     """
 
     q0: float
@@ -115,6 +118,7 @@ class Calibration(Model):
     n1: int
     rubric_hash: str
     model: str
+    threshold: float = 1.0
 
 
 class RunManifest(Model):

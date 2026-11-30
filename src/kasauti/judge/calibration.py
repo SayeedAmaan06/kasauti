@@ -30,6 +30,7 @@ from kasauti.protocols import ModelClient
 logger = logging.getLogger("kasauti.judge.calibration")
 
 MIN_LABELS = 50
+MIN_LABELS_PER_CLASS = 20
 MIN_YOUDEN = 0.5
 CONCURRENCY = 4
 MAX_IDS_SHOWN = 5
@@ -201,12 +202,20 @@ def corrected(
     return estimate, low, high
 
 
-def judge_can_block(cal: Calibration | None, rubric_hash: str, model: str) -> bool:
-    """True only for a current, strong calibration of this exact rubric and model."""
+def judge_can_block(
+    cal: Calibration | None, rubric_hash: str, model: str, *, threshold: float = 1.0
+) -> bool:
+    """True only for a current, strong calibration of this exact rubric, model and threshold.
+
+    Both label classes must be represented: sensitivity measured on a handful of
+    positive labels is not a measurement.
+    """
     if cal is None:
         return False
     if cal.rubric_hash != rubric_hash or cal.model != model:
         return False
-    if cal.n0 + cal.n1 < MIN_LABELS:
+    if not math.isclose(cal.threshold, threshold, abs_tol=1e-9):
+        return False
+    if cal.n0 + cal.n1 < MIN_LABELS or min(cal.n0, cal.n1) < MIN_LABELS_PER_CLASS:
         return False
     return cal.q0 + cal.q1 - 1 >= MIN_YOUDEN
