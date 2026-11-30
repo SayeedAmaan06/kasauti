@@ -125,3 +125,43 @@ rule are outside the step-down. A judge-scored metric whose judge cannot block i
 at `warn`.
 
 **Exit codes.** 0 pass or warn, 1 fail, 2 error (`models.EXIT_*`).
+
+## Wave 2 additions
+
+**Manifest keys.** `RunManifest.models["target"]` is the target's model id when known.
+For a judge-scored metric `m`: `judge_metrics` contains `m`, `rubric_hashes[m]` is the
+rubric hash, `models["judge:m"]` is the judge model, and `calibrations[m]` is present only
+when a calibration file was supplied and its `threshold` equals the check's threshold.
+`RunResult.clusters` maps case id to cluster for cases that declare one.
+
+**Lead decisions on Wave 1 requests.** `Calibration.threshold` exists;
+`judge_can_block(cal, rubric_hash, model, *, threshold=1.0)` also needs at least 20 labels
+of each class. `run_suite` refuses a cache with an empty fingerprint. `Cache(root)` stores
+under `root/.kasauti/cache/`; `root` is the directory holding `kasauti.yaml`.
+
+**The command line (frozen: the Action is written against it).** Every command takes
+`--config PATH` (default `kasauti.yaml` in the working directory).
+
+```
+kasauti init --pack NAME [--dir DIR]
+kasauti validate
+kasauti run --suite NAME --out run.json [--split dev|holdout] [--replay] [--trials N]
+kasauti compare --base base.json --head head.json --out cmp.json [--suite NAME]
+kasauti gate --comparison cmp.json [--suite NAME]        # exit 0, 1 or 2
+kasauti report --comparison cmp.json --format md|json [--base base.json --head head.json] [--show-inputs]
+kasauti ci --suite NAME --base-dir DIR [--replay] [--trials N] [--out-dir DIR] [--comment/--no-comment] [--pr N] [--show-inputs]
+kasauti perturb --suite NAME --ops LIST --out cases.inv.jsonl [--seed N]
+kasauti power --suite NAME
+kasauti judge calibrate --rubric FILE --labels FILE.csv --model ID --out calibration.json
+kasauti audit --suite NAME [--run run.json] [--seed N]
+```
+
+`kasauti ci` reads the base config from `--base-dir` at the same relative path as
+`--config`, runs the dev split on both sides on the same day, writes
+`base.json`, `head.json`, `cmp.json`, `report.md` and `report.json` to `--out-dir`
+(default `.kasauti/out`), appends the report to the job summary, and with `--comment`
+upserts the sticky PR comment using `GITHUB_REPOSITORY`, `GITHUB_TOKEN` and `--pr`.
+Equal fingerprints on both sides end as `pass` with "no behaviour files changed" and make
+no target calls. A base checkout with no suite of that name runs head only: floors and
+safety apply, the comparison is skipped and the report says why. Pull requests never load
+holdout cases. Exit codes: 0 pass or warn, 1 fail, 2 error.
