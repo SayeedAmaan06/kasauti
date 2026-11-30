@@ -17,7 +17,14 @@ import yaml
 from pydantic import ValidationError
 
 from kasauti.loader import UnsafeGlobError, expand_globs
-from kasauti.models import LOWER_IS_BETTER, KasautiConfig, SuiteConfig
+from kasauti.models import (
+    INVARIANCE_METRIC,
+    LOWER_IS_BETTER,
+    Case,
+    KasautiConfig,
+    SuiteConfig,
+)
+from kasauti.protocols import Check
 
 logger = logging.getLogger("kasauti.config")
 
@@ -104,12 +111,29 @@ def _unknown_checks(config: KasautiConfig, known: Collection[str]) -> list[tuple
     ]
 
 
-def load_config(path: Path, *, known_checks: Collection[str] | None = None) -> KasautiConfig:
-    """Parse and validate ``kasauti.yaml``. Raises ``ConfigError`` naming file and line."""
+def _read_config_text(path: Path) -> str:
+    """The config text (a UTF-8 BOM is dropped). Every read failure is a ``ConfigError``."""
     try:
-        text = path.read_text(encoding="utf-8")
+        return path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         raise ConfigError(f"{path}: config file not found") from None
+    except IsADirectoryError:
+        raise ConfigError(f"{path}: is a directory, not a config file") from None
+    except UnicodeDecodeError as err:
+        raise ConfigError(
+            f"{path}: not valid UTF-8 (byte {err.start}); save the file as UTF-8"
+        ) from None
+    except OSError as err:
+        # Windows reports a directory as PermissionError, not IsADirectoryError.
+        if path.is_dir():
+            raise ConfigError(f"{path}: is a directory, not a config file") from None
+        reason = err.strerror or type(err).__name__
+        raise ConfigError(f"{path}: cannot read config file: {reason}") from None
+
+
+def load_config(path: Path, *, known_checks: Collection[str] | None = None) -> KasautiConfig:
+    """Parse and validate ``kasauti.yaml``. Raises ``ConfigError`` naming file and line."""
+    text = _read_config_text(path)
     node, data = _compose(path, text)
     try:
         config = KasautiConfig.model_validate(data)
@@ -127,9 +151,16 @@ def load_config(path: Path, *, known_checks: Collection[str] | None = None) -> K
 
 def _gate_problems(suite: SuiteConfig) -> list[str]:
     produced = {spec.metric_name for spec in suite.checks} | LOWER_IS_BETTER
+    if suite.invariance is not None:
+        produced.add(INVARIANCE_METRIC)
     problems: list[str] = []
     for metric, rule in suite.gate.metrics.items():
-        if metric not in produced:
+        if metric == INVARIANCE_METRIC and metric not in produced:
+            problems.append(
+                f"gated metric {metric!r} needs an 'invariance' block; the suite has "
+                "no 'invariance' block"
+            )
+        elif metric not in produced:
             problems.append(f"gated metric {metric!r} is produced by no check")
         if metric in LOWER_IS_BETTER:
             wrong = [k for k in ("min", "max_drop") if getattr(rule, k) is not None]
@@ -158,6 +189,39 @@ def _fingerprint_problems(suite: SuiteConfig, root: Path) -> list[str]:
     return problems
 
 
+_SECRET_MARKERS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
+
+
+def _fingerprint_env_problems(suite: SuiteConfig) -> list[str]:
+    return [
+        f"fingerprint_env {name!r} looks like a secret; its value would enter the "
+        "fingerprint, so list only non-secret settings"
+        for name in suite.fingerprint_env
+        if any(marker in name.upper() for marker in _SECRET_MARKERS)
+    ]
+
+
+def _invariance_problems(suite: SuiteConfig, root: Path) -> list[str]:
+    spec = suite.invariance
+    if spec is None:
+        return []
+    problems: list[str] = []
+    if not (root / spec.cases).is_file():
+        problems.append(f"invariance cases file {spec.cases!r} not found")
+    if not spec.fields:
+        problems.append("invariance.fields is empty: name at least one output path")
+    return problems
+
+
+def unchecked_safety_cases(cases: list[Case], checks: list[Check]) -> list[str]:
+    """Ids of safety-tier cases to which no check applies, in case order."""
+    return [
+        case.id
+        for case in cases
+        if case.tier == "safety" and not any(check.applies(case) for check in checks)
+    ]
+
+
 def check_config(
     config: KasautiConfig, root: Path, *, known_checks: Collection[str] | None = None
 ) -> list[str]:
@@ -175,5 +239,7 @@ def check_config(
             found += [msg for _, msg in _unknown_in_suite(suite, known_checks)]
         found += _gate_problems(suite)
         found += _fingerprint_problems(suite, root)
+        found += _fingerprint_env_problems(suite)
+        found += _invariance_problems(suite, root)
         problems += [f"suite {suite.name!r}: {p}" for p in found]
     return problems
