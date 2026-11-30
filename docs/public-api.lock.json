@@ -69,6 +69,10 @@
           "rubric_hash": {
             "required": true,
             "type": "str"
+          },
+          "threshold": {
+            "required": false,
+            "type": "float"
           }
         }
       },
@@ -434,6 +438,10 @@
       },
       "RunResult": {
         "fields": {
+          "clusters": {
+            "required": false,
+            "type": "dict[str, str]"
+          },
           "manifest": {
             "required": true,
             "type": "RunManifest"
