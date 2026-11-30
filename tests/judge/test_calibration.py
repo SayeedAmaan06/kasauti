@@ -79,8 +79,9 @@ def test_other_rubric_hash_or_model_cannot_block() -> None:
 # Lead decision after A4's CONTRACT-REQUEST: both classes need real support.
 def test_lopsided_labels_cannot_block() -> None:
     assert judge_can_block(_cal(n0=48, n1=2), HASH, "gpt-4o") is False
-    assert judge_can_block(_cal(n0=31, n1=19), HASH, "gpt-4o") is False
-    assert judge_can_block(_cal(n0=30, n1=20), HASH, "gpt-4o") is True
+    assert judge_can_block(_cal(n0=30, n1=20), HASH, "gpt-4o") is False
+    assert judge_can_block(_cal(n0=26, n1=24), HASH, "gpt-4o") is False
+    assert judge_can_block(_cal(n0=75, n1=25), HASH, "gpt-4o") is True
 
 
 # Lead decision after A4's CONTRACT-REQUEST: a calibration covers one threshold.
@@ -244,11 +245,11 @@ def test_youden_interval_brackets_the_point_estimate() -> None:
 
 
 def test_small_calibration_at_the_blocking_line_has_a_low_lower_bound() -> None:
-    cal = _cal(q0=0.9, q1=0.6, n0=20, n1=30)
+    cal = _cal(q0=0.88, q1=0.64, n0=25, n1=25)
 
     low, high = youden_interval(cal)
 
-    # The point estimate J = 0.5 meets the blocking rule; the evidence does not.
+    # The point estimate J = 0.52 meets the blocking rule; the evidence does not.
     assert judge_can_block(cal, HASH, "gpt-4o") is True
     assert low < 0.5 < high
 

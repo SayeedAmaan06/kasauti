@@ -58,7 +58,8 @@ def check_target_url(url: str) -> None:
     server runs. Cloud metadata endpoints and link-local addresses are refused.
     """
     parts = urlsplit(url)
-    host = (parts.hostname or "").lower()
+    # A trailing dot names the same host; strip it so it cannot dodge the checks below.
+    host = (parts.hostname or "").lower().rstrip(".")
     if parts.scheme not in {"http", "https"} or not host:
         raise ValueError("a target url must be an http(s) URL with a host")
     if parts.username or parts.password:

@@ -206,6 +206,8 @@ def test_canonical_json_ignores_key_order() -> None:
         "http://169.254.169.254/latest/meta-data",
         "https://169.254.169.254/",
         "https://metadata.google.internal/",
+        "https://metadata.google.internal./",
+        "http://example.com./x",
         "not a url",
     ],
 )

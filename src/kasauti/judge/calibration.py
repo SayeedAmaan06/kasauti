@@ -33,7 +33,8 @@ from kasauti.stats.intervals import wilson
 logger = logging.getLogger("kasauti.judge.calibration")
 
 MIN_LABELS = 50
-MIN_LABELS_PER_CLASS = 20
+# 25 of each class: with 20 the corrected interval covered about 0.92 at extreme rates.
+MIN_LABELS_PER_CLASS = 25
 MIN_YOUDEN = 0.5
 CONCURRENCY = 4
 MAX_IDS_SHOWN = 5
