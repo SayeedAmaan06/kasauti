@@ -149,6 +149,8 @@ class RunResult(Model):
     manifest: RunManifest
     outputs: list[CaseOutput]
     scores: list[CaseScore]
+    # Case id to cluster, for cases that declare one. Compare averages a cluster into one unit.
+    clusters: dict[str, str] = Field(default_factory=dict)
 
 
 class MetricDelta(Model):

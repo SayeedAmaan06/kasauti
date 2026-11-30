@@ -98,6 +98,9 @@ async def run_suite(
         raise ValueError("trials must be >= 1")
     if concurrency < 1:
         raise ValueError("concurrency must be >= 1")
+    if cache is not None and not fingerprint:
+        # An empty fingerprint would let two different targets share cache entries.
+        raise ValueError("a cache needs a non-empty fingerprint")
     log.info("suite %s: %d cases x %d trials", suite.name, len(cases), trials)
     slots = asyncio.Semaphore(concurrency)
     jobs = [

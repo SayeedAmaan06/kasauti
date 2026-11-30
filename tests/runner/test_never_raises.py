@@ -147,8 +147,16 @@ async def test_runner_survives_cache_write_failure_and_bad_input(tmp_path: Path)
         concurrency=2,
         cache=Broken(tmp_path),
         replay=False,
+        fingerprint="fp",
     )
     assert [o.output for o in outs] == [1, 1]
+
+
+async def test_cache_without_fingerprint_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="non-empty fingerprint"):
+        await run_suite(
+            SUITE, [CASE], _Echo(), trials=1, concurrency=1, cache=Cache(tmp_path), replay=False
+        )
 
 
 async def test_runner_handles_target_returning_none() -> None:
