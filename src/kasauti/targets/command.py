@@ -1,12 +1,26 @@
 """The ``command`` target: case input as JSON on stdin, one JSON value on stdout.
 
+The ``run`` line is split into arguments (``split_command``), then every
+argument that is exactly ``{python}`` is replaced by ``sys.executable``, the
+interpreter running Kasauti, as one argument (a path with spaces stays whole),
+before the executable is resolved. The rule is whole arguments only: a
+``{python}`` inside a longer argument, such as ``-c "print('{python}')"``, is
+passed to the child unchanged. A bare ``python`` still works where one is on
+the child's PATH.
+
 The child is started without a shell (``proc.spawn``). It sees only the
 variables named in ``TargetSpec.env`` plus ``BASE_ENV_VARS``, the minimum a
-process needs to start on Windows, macOS and Linux. Stderr goes to the null
-device: it is drained by the OS and never read, stored or logged. Stdout is
-read up to ``MAX_STDOUT_BYTES``. On timeout, cancel or an oversized stdout the
-whole process tree is killed; after a normal exit nothing is signalled. A
-timeout or a non-zero exit is retried up to ``TargetSpec.retries`` times.
+process needs to start on Windows, macOS and Linux, plus ``UTF8_ENV``. Stdin is
+ASCII-escaped JSON, so it reads the same under any locale encoding, and stdout
+must be UTF-8: anything else is an error naming the encoding, never a silent
+replacement. Stderr goes to the null device: it is drained by the OS and never
+read, stored or logged. Stdout is read up to ``MAX_STDOUT_BYTES``. On timeout,
+cancel or an oversized stdout the whole process tree is killed; after a normal
+exit nothing is signalled. Background processes a command starts can therefore
+outlive a successful run, holding the allowlisted environment variables
+(secrets included), by design. A timeout or a non-zero exit is retried up to
+``TargetSpec.retries`` times; a clean exit with stdout that is not JSON is not
+retried, and its error says so.
 """
 
 from __future__ import annotations
@@ -45,6 +59,15 @@ BASE_ENV_VARS: tuple[str, ...] = (
     "LC_ALL",
     "LC_CTYPE",
 )
+# Set on every child after the allowlist, so a Python child reads stdin and writes
+# stdout as UTF-8 on every OS (Windows would otherwise use the ANSI code page). A
+# value the spec's ``env`` allowlist passes through from the parent wins.
+UTF8_ENV: dict[str, str] = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+# The token in a ``run`` line that stands for the interpreter running Kasauti.
+INTERPRETER_PLACEHOLDER = "{python}"
+# Start of the error for a clean exit whose stdout is not JSON. Such a run is never
+# retried (a transient such as a gateway error page must be retried by the command).
+NOT_JSON_PREFIX = "stdout is not JSON (not retried: the command exited 0)"
 # Largest stdout read from one command run. Past it the tree is killed and the
 # call is an error naming this cap.
 MAX_STDOUT_BYTES = 10 * 1024 * 1024
@@ -56,14 +79,24 @@ class EmptyCommandError(Exception):
 
 
 def build_child_env(allowed: list[str], source: Mapping[str, str] | None = None) -> dict[str, str]:
-    """The child environment: base variables plus the allowed names, if set."""
+    """The child environment: base variables, ``UTF8_ENV``, then the allowed names, if set."""
     env_source = os.environ if source is None else source
-    if _IS_WINDOWS and source is None:
+    upper = _IS_WINDOWS and source is None
+    if upper:
         # Windows variable names are case-insensitive; os.environ keys are upper case.
-        names = {n.upper() for n in (*BASE_ENV_VARS, *allowed)}
+        base = {n.upper() for n in BASE_ENV_VARS}
+        passed = {n.upper() for n in allowed}
     else:
-        names = {*BASE_ENV_VARS, *allowed}
-    return {k: v for k, v in env_source.items() if k in names}
+        base, passed = set(BASE_ENV_VARS), set(allowed)
+    env = {k: v for k, v in env_source.items() if k in base}
+    env.update(UTF8_ENV)
+    env.update({k: v for k, v in env_source.items() if k in passed})
+    return env
+
+
+def expand_python(argv: list[str], executable: str) -> list[str]:
+    """``argv`` with every argument that is exactly ``{python}`` replaced by ``executable``."""
+    return [executable if arg == INTERPRETER_PLACEHOLDER else arg for arg in argv]
 
 
 def split_command(run: str) -> list[str]:
@@ -90,7 +123,7 @@ class CommandTarget:
     async def _start(self) -> proc.Child | str:
         """The started child, or a short reason it could not start."""
         try:
-            argv = split_command(self._run)
+            argv = expand_python(split_command(self._run), sys.executable)
             if not argv:
                 raise EmptyCommandError
             return await proc.spawn(argv, self._cwd, build_child_env(self._spec.env))
@@ -153,7 +186,8 @@ class CommandTarget:
         if self._closed:
             return error_output(case, trial, "command target is closed")
         try:
-            payload = json.dumps(case.input, ensure_ascii=False).encode("utf-8")
+            # ASCII-escaped: the child decodes it correctly whatever its stdin encoding.
+            payload = json.dumps(case.input, ensure_ascii=True).encode("ascii")
         except (TypeError, ValueError, RecursionError) as exc:
             message = f"case input is not JSON-serialisable: {type(exc).__name__}"
             return error_output(case, trial, message, elapsed_ms(start))
@@ -175,9 +209,16 @@ class CommandTarget:
 
 
 def _parse_stdout(case: Case, trial: int, stdout: bytes, latency: float) -> CaseOutput:
-    text = stdout.decode("utf-8", errors="replace")
+    try:
+        text = stdout.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        message = f"stdout is not valid UTF-8 (invalid byte at offset {exc.start}); print UTF-8"
+        return error_output(case, trial, message, latency)
     try:
         raw = json.loads(text)
     except (json.JSONDecodeError, RecursionError):
-        return error_output(case, trial, f"stdout is not JSON: {preview(text)}", latency)
+        # Deliberately not retried: a command that exits 0 with non-JSON stdout is
+        # usually a deterministic bug, and retrying it would only triple its cost.
+        message = f"{NOT_JSON_PREFIX}: {preview(text)}"
+        return error_output(case, trial, message, latency)
     return build_output(case, trial, raw, latency)

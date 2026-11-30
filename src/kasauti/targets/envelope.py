@@ -63,6 +63,14 @@ def _event_bytes(event: Any) -> int:
         raise EnvelopeError("_kasauti.trace holds an invalid trace event") from None
 
 
+def _check_finite(event: Any) -> None:
+    """A trace event holding NaN or Infinity would be cached as ``null``: refuse it."""
+    try:
+        json.dumps(event, allow_nan=False)
+    except ValueError:
+        raise EnvelopeError("_kasauti.trace holds a non-finite number (NaN or Infinity)") from None
+
+
 def _validate_trace(trace_raw: list[Any]) -> list[TraceEvent]:
     """Validated events, within ``MAX_TRACE_EVENTS`` and ``MAX_TRACE_EVENT_BYTES``."""
     if len(trace_raw) > MAX_TRACE_EVENTS:
@@ -74,10 +82,31 @@ def _validate_trace(trace_raw: list[Any]) -> list[TraceEvent]:
             raise EnvelopeError(
                 f"a _kasauti.trace event exceeds MAX_TRACE_EVENT_BYTES ({MAX_TRACE_EVENT_BYTES})"
             )
+        _check_finite(event)
     try:
         return [TraceEvent.model_validate(event) for event in trace_raw]
     except ValidationError:
         raise EnvelopeError("_kasauti.trace holds an invalid trace event") from None
+
+
+def _json_problem(output: Any) -> str | None:
+    """Why ``output`` cannot be stored as strict JSON, or ``None`` when it can.
+
+    Outputs are written to run files and the cache. NaN and Infinity are refused:
+    pydantic would write them as ``null``, so a cached output would differ from
+    the live one.
+    """
+    try:
+        json.dumps(output, allow_nan=False)
+    except ValueError as exc:
+        try:
+            json.dumps(output)
+        except (TypeError, ValueError, RecursionError):
+            return f"target output is not JSON-serialisable: {type(exc).__name__}"
+        return "target output holds a non-finite number (NaN or Infinity)"
+    except (TypeError, RecursionError) as exc:
+        return f"target output is not JSON-serialisable: {type(exc).__name__}"
+    return None
 
 
 def build_output(case: Case, trial: int, raw: Any, latency_ms: float) -> CaseOutput:
@@ -86,11 +115,8 @@ def build_output(case: Case, trial: int, raw: Any, latency_ms: float) -> CaseOut
         output, trace, cost = split_envelope(raw)
     except EnvelopeError as exc:
         return error_output(case, trial, str(exc), latency_ms)
-    try:
-        # Outputs are written to run files and the cache: they must be JSON.
-        json.dumps(output)
-    except (TypeError, ValueError, RecursionError) as exc:
-        message = f"target output is not JSON-serialisable: {type(exc).__name__}"
+    message = _json_problem(output)
+    if message is not None:
         return error_output(case, trial, message, latency_ms)
     return CaseOutput(
         case_id=case.id,
