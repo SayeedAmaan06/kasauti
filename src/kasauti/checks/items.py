@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from difflib import SequenceMatcher
+from pathlib import Path
 from typing import Any
 
 from kasauti.checks.base import BaseCheck
@@ -93,9 +94,11 @@ class ItemsMatch(BaseCheck):
 
     name = "items_match"
     uses_expected = True
+    required_params = frozenset({"key"})
+    optional_params = frozenset({"threshold", "fields"})
 
-    def __init__(self, spec: CheckSpec) -> None:
-        super().__init__(spec)
+    def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        super().__init__(spec, root=root)
         self.key = self.param_str("key")
         threshold = self.params.get("threshold", 1.0)
         fields = self.params.get("fields", [])
