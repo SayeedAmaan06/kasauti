@@ -96,7 +96,8 @@ async def test_http_failures_are_not_raised(monkeypatch: pytest.MonkeyPatch) -> 
     assert "caf" not in uni.error
     date = await HttpTarget(spec, client=client).call(DATE_CASE, 0)
     assert date.error is not None
-    bad_url = TargetSpec(type="http", url="http://[::1")
+    # Validation now refuses this URL, so build the spec unvalidated to prove call() still copes.
+    bad_url = TargetSpec.model_construct(type="http", url="http://[::1")
     out = await HttpTarget(bad_url, client=client).call(CASE, 0)
     assert out.error is not None
 

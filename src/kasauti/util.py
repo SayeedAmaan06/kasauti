@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Any
 
 MISSING: Any = object()
+_INDEX = re.compile(r"-?[0-9]+")
 
 
 def canonical_json(value: Any) -> str:
@@ -27,7 +29,7 @@ def get_path(value: Any, path: str) -> Any:
                 return MISSING
             current = current[part]
         elif isinstance(current, list):
-            if not part.lstrip("-").isdigit() or not -len(current) <= int(part) < len(current):
+            if _INDEX.fullmatch(part) is None or not -len(current) <= int(part) < len(current):
                 return MISSING
             current = current[int(part)]
         else:

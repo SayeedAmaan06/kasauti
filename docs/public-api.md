@@ -38,6 +38,8 @@ check entry, where they become `params`.
 | `checks` | list of checks | `[]` | Checks scored on every output |
 | `gate` | gate | defaults | Gate rules |
 | `fingerprint` | list of globs | `[]` | Files that decide behaviour; equal hashes on base and head skip the run |
+| `fingerprint_env` | list of names | `[]` | Non-secret environment settings whose values enter the fingerprint. Never a secret |
+| `invariance` | mapping | none | Label-free invariance tests: `cases` (derived-case JSONL), `fields` (output paths that must not change), `ops` (default operators) |
 | `trials` | int | `1` | Runs per case; must be 1 or more |
 | `pack` | str or null | `null` | Task pack the suite was built from |
 
