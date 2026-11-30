@@ -12,7 +12,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from kasauti.urls import check_target_url as check_target_url  # re-exported: part of the contract
+# Re-exported: `kasauti.models.check_target_url` is part of the contract.
+from kasauti.urls import check_target_url as check_target_url  # noqa: PLC0414
 
 SCHEMA_VERSION = 1
 
