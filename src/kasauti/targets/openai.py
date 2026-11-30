@@ -78,7 +78,9 @@ class OpenAITarget:
         self._model = spec.model or ""
         self._url = (spec.url or DEFAULT_BASE_URL).rstrip("/") + "/chat/completions"
         self._owns_client = client is None
-        self._client = client or httpx.AsyncClient()
+        # trust_env=False: proxy and CA variables, and .netrc, must not redirect a request
+        # that carries the API key.
+        self._client = client or httpx.AsyncClient(trust_env=False)
         self._sleep = sleep
 
     def _headers(self) -> dict[str, str]:
