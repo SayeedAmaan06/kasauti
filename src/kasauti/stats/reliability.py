@@ -23,3 +23,21 @@ def pass_k(outcomes: list[list[bool]], k: int) -> float:
         raise ValueError("pass_k: every case needs at least k trials")
     total = math.fsum(math.comb(sum(trials), k) / math.comb(len(trials), k) for trials in outcomes)
     return total / len(outcomes)
+
+
+def outcome_consistency(outcomes: list[list[bool]]) -> float:
+    """The share of cases whose trials all agree: every trial passed or every trial failed.
+
+    ``outcomes`` holds one list of per-trial pass results per case. A case with a single
+    trial agrees with itself, so with one trial per case the result is 1.0. This is the
+    ``consistency`` of the reliability rules: read it beside ``pass_k``, since a case that
+    fails every trial is consistent but not reliable.
+
+    Raises ``ValueError`` when ``outcomes`` is empty or any case has no trials.
+    """
+    if not outcomes:
+        raise ValueError("outcome_consistency: outcomes must not be empty")
+    if any(not trials for trials in outcomes):
+        raise ValueError("outcome_consistency: every case needs at least one trial")
+    agreeing = sum(all(trials) or not any(trials) for trials in outcomes)
+    return agreeing / len(outcomes)
