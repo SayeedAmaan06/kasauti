@@ -12,8 +12,13 @@ import hashlib
 import html
 import re
 
-# Cap on one escaped value before expansion, so one value cannot eat the body.
+# Cap on one escaped id or name before expansion, so one value cannot eat the body.
 MAX_TEXT = 160
+# Cap on a sentence (a verdict reason, a note): long enough to keep its evidence.
+PROSE_MAX = 1000
+TRUNCATED_MARK = " (truncated)"
+# Where a sentence may be cut, best first: after a clause, then after a word.
+_CLAUSE_BREAKS = ("; ", ", ", ": ", ". ")
 ELLIPSIS = "\N{HORIZONTAL ELLIPSIS}"
 ZERO_WIDTH = "\N{ZERO WIDTH SPACE}"
 
@@ -71,8 +76,18 @@ _WWW = re.compile(r"(www)\.", re.IGNORECASE)
 
 def escape_text(text: str, max_len: int = MAX_TEXT) -> str:
     """Return ``text`` as one line of inert markdown, at most ``max_len`` source chars."""
-    # Invisible characters go first, so the zero-width spaces added below survive.
-    out = html.escape(plain_text(text, max_len), quote=False)
+    return _inert(plain_text(text, max_len))
+
+
+def escape_prose(text: str, max_len: int = PROSE_MAX) -> str:
+    """Like :func:`escape_text` for a sentence: cut only at a clause, and say so."""
+    return _inert(plain_prose(text, max_len))
+
+
+def _inert(flat: str) -> str:
+    """Escape one already-flattened line (invisible characters are gone, so the
+    zero-width spaces added here survive)."""
+    out = html.escape(flat, quote=False)
     out = _MENTION.sub(rf"\1{ZERO_WIDTH}", out)
     out = _SCHEME.sub(f":{ZERO_WIDTH}//", out)
     out = _WWW.sub(rf"\1{ZERO_WIDTH}.", out)
@@ -81,10 +96,31 @@ def escape_text(text: str, max_len: int = MAX_TEXT) -> str:
 
 def plain_text(text: str, max_len: int = MAX_TEXT) -> str:
     """Return ``text`` as one terminal-safe line: no controls, no invisible characters."""
-    flat = _UNSAFE.sub(" ", _INVISIBLE.sub("", text)).strip()
+    flat = _flatten(text)
     if len(flat) > max_len:
         flat = flat[: max_len - 1] + ELLIPSIS
     return flat
+
+
+def plain_prose(text: str, max_len: int = PROSE_MAX) -> str:
+    """A terminal-safe sentence of at most ``max_len`` chars, never cut mid-clause.
+
+    Over the cap, the text is cut at the last clause break that fits (then the last
+    word break) and ends with an explicit "(truncated)".
+    """
+    flat = _flatten(text)
+    if len(flat) <= max_len:
+        return flat
+    window = flat[: max_len - len(TRUNCATED_MARK)]
+    for breaks in (_CLAUSE_BREAKS, (" ",)):
+        cut = max(window.rfind(mark) for mark in breaks)
+        if cut > 0:
+            return window[:cut].rstrip(";,:. ") + TRUNCATED_MARK
+    return window + TRUNCATED_MARK
+
+
+def _flatten(text: str) -> str:
+    return _UNSAFE.sub(" ", _INVISIBLE.sub("", text)).strip()
 
 
 _MARKER_SAFE = re.compile(r"[^A-Za-z0-9_.-]")

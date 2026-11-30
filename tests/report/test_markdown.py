@@ -62,7 +62,7 @@ def test_safety_failures_render_above_metric_table(fail_story) -> None:
 def test_metric_row_shows_change_interval_p_worse_and_detectable_drop(fail_story) -> None:
     body = _render(fail_story)
     header = next(line for line in body.splitlines() if line.startswith("| Metric |"))
-    for column in ("Base", "Head", "Change", "Interval", "P(worse)", "Detectable drop"):
+    for column in ("Base", "Head", "Change", "Interval", "P(worse)", "Detectable change"):
         assert column in header
     row = next(line for line in body.splitlines() if line.startswith("| answer |"))
     assert "-0.200" in row
@@ -98,8 +98,7 @@ def _body(pass_story, *deltas: MetricDelta, verdict: Verdict | None = None) -> s
 
 def test_no_detectable_drop_names_the_blind_spot(fail_story) -> None:
     row = _row_for(_render(fail_story), "latency")
-    assert "none: suite too small" in row
-    assert "n/a" not in row
+    assert row.endswith("| none: suite too small | 40 |")
 
 
 def test_skipped_comparison_shows_detectable_drop_as_not_available(pass_story) -> None:
@@ -192,11 +191,11 @@ def test_marker_differs_for_suites_that_share_a_token() -> None:
     assert "suite=a_b-" in marker_for("a b")
 
 
-def test_flipped_cases_and_notes_are_listed(error_story) -> None:
-    body = _render(error_story)
-    for case_id in ("t002", "t010", "t018"):
+def test_flipped_cases_and_notes_are_listed(fail_story, error_story) -> None:
+    body = _render(fail_story)
+    for case_id in ("t011", "t024", "t039"):
         assert f"- {case_id}" in body
-    assert "5 head outputs errored" in body
+    assert "5 head outputs errored" in _render(error_story)
 
 
 def test_added_removed_skipped_and_pass_k(pass_story) -> None:
