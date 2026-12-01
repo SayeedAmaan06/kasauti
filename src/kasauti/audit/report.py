@@ -55,7 +55,9 @@ class CheckKill(Model):
 
     ``touching`` counts mutants on cases the check applies to whose fault lies on,
     under or above the field it reads (a check with no field reads the whole
-    output). ``kill_rate`` is ``killed / touching``, ``None`` when nothing touched it.
+    output, except a negative check such as ``must_not_claim``, which only scans for
+    forbidden text and counts a mutant only when it kills it). ``kill_rate`` is
+    ``killed / touching``, ``None`` when nothing touched it.
     """
 
     check: str

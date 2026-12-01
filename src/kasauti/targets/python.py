@@ -4,7 +4,9 @@ The function is imported on first call, so a bad spec becomes
 ``CaseOutput.error``. Its module is loaded from the target's own ``cwd``: when a
 module of that name was already loaded from another target root (base and head
 checkouts in one process), it and its submodules are evicted and imported again,
-so each root runs its own code. Everything the import changed (the root on
+so each root runs its own code. A module named like a file or package directly
+under the root but loaded from anywhere else is set aside the same way, so it
+cannot stand in for the target's own sibling. Everything the import changed (the root on
 ``sys.path``, modules evicted and added) is undone in ``aclose``, or at once
 when the import fails.
 
@@ -55,6 +57,7 @@ _RELEASED: weakref.WeakSet[ModuleType] = weakref.WeakSet()
 THREAD_NAME_PREFIX = "kasauti-python-target"
 # Never evicted, even under a target root: the interpreter's own environment
 # (a project .venv included) and Kasauti itself.
+_KASAUTI_DIR = Path(__file__).resolve().parents[1]
 _PROTECTED: tuple[Path, ...] = tuple(
     {Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve(), Path(__file__).parents[1]}
 )
@@ -105,6 +108,43 @@ def _evict_foreign(root: Path) -> dict[str, ModuleType]:
     if foreign:
         log.debug("re-importing %d modules that another target root had loaded", len(foreign))
     return foreign
+
+
+def _root_module_names(root: Path) -> frozenset[str]:
+    """Names importable straight from ``root``: ``<name>.py`` and ``<name>/__init__.py``."""
+    try:
+        entries = list(root.iterdir())
+    except OSError as exc:
+        log.warning("could not list python target root: %s", type(exc).__name__)
+        return frozenset()
+    names = {e.stem for e in entries if e.suffix == ".py" and e.is_file()}
+    names |= {e.name for e in entries if e.is_dir() and (e / "__init__.py").is_file()}
+    return frozenset(names - {"__main__"})
+
+
+def _evict_shadowed(root: Path) -> dict[str, ModuleType]:
+    """Set aside modules (and their submodules) named like a module directly under
+    ``root`` but loaded from elsewhere, so the target imports its own file.
+
+    Built-in modules with no file, and Kasauti's own modules, are left alone. A
+    project file that shadows a standard-library or installed module wins while the
+    target is open.
+    """
+    names = _root_module_names(root)
+    shadowed: dict[str, ModuleType] = {}
+    for name, module in list(sys.modules.items()):
+        if name.partition(".")[0] not in names or not isinstance(module, ModuleType):
+            continue
+        location = _module_location(module)
+        if location is None or location.is_relative_to(root):
+            continue
+        if not location.is_relative_to(_KASAUTI_DIR):  # never pull Kasauti out from under itself
+            shadowed[name] = module
+    for name in shadowed:
+        del sys.modules[name]
+    if shadowed:
+        log.debug("setting aside %d same-named modules loaded from outside the root", len(shadowed))
+    return shadowed
 
 
 @dataclass(frozen=True)
@@ -171,6 +211,7 @@ def _import_from(module_name: str, root: Path) -> tuple[ModuleType, ImportChange
     root_str = str(root)
     _hold_path(root_str)
     evicted = _evict_foreign(root)
+    evicted |= _evict_shadowed(root)
     before = set(sys.modules)
 
     def changes() -> ImportChanges:

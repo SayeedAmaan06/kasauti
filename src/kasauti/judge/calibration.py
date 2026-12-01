@@ -25,7 +25,13 @@ from pydantic import ValidationError
 
 from kasauti.judge.blocking import judge_can_block
 from kasauti.judge.check import JudgeCheck, parse_threshold
-from kasauti.judge.files import invalid_fields, read_text
+from kasauti.judge.files import (
+    DuplicateKeyError,
+    duplicate_key_text,
+    invalid_fields,
+    read_text,
+    unique_pairs,
+)
 from kasauti.judge.labels import Label
 from kasauti.judge.rubric import Rubric
 from kasauti.models import Calibration, CheckResult, CheckSpec
@@ -241,14 +247,17 @@ def _parse_calibration(text: str) -> Calibration:
     otherwise let a judge block; the rates must also be whole label counts.
     """
     data: Any = None
-    decoded = True
-    try:
-        data = json.loads(text)
-    except (ValueError, RecursionError):
-        decoded = False
-    if not decoded or not isinstance(data, dict):
-        raise ValueError("not a JSON object")
     problem = ""
+    try:
+        data = json.loads(text, object_pairs_hook=unique_pairs)
+    except DuplicateKeyError as exc:  # json.loads would keep the last value silently
+        problem = duplicate_key_text(exc.key, Calibration.model_fields)
+    except (ValueError, RecursionError):
+        problem = "not a JSON object"
+    if problem:
+        raise ValueError(problem)
+    if not isinstance(data, dict):
+        raise ValueError("not a JSON object")
     try:
         cal = Calibration.model_validate_json(text, strict=True)
     except ValidationError as exc:  # its text would echo values: keep field names only
