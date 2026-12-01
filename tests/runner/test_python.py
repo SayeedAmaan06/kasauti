@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import importlib
 import subprocess
 import sys
 import time
@@ -11,6 +12,7 @@ import uuid
 from pathlib import Path
 
 from kasauti.models import Case, TargetSpec
+from kasauti.targets import python as python_target
 from kasauti.targets.factory import make_target
 
 CASE = Case(id="c1", input={"x": 4})
@@ -149,6 +151,53 @@ async def test_sibling_helper_modules_are_reloaded_per_root(tmp_path: Path) -> N
     assert (await targets[1].call(CASE, 0)).output == {"side": "head"}
     for target in targets:
         await target.aclose()
+
+
+def _decoy(directory: Path, helper: str) -> object:
+    """Import ``helper`` from ``directory`` the way a test from elsewhere would."""
+    directory.mkdir()
+    (directory / f"{helper}.py").write_text("SIDE = 'decoy'\n", encoding="utf-8")
+    sys.path.insert(0, str(directory))
+    try:
+        return importlib.import_module(helper)
+    finally:
+        sys.path.remove(str(directory))
+
+
+async def test_same_named_module_from_elsewhere_does_not_stand_in(tmp_path: Path) -> None:
+    tag = uuid.uuid4().hex
+    entry, helper, package = f"kasauti_entry_{tag}", f"kasauti_helper_{tag}", f"kasauti_pkg_{tag}"
+    decoy = _decoy(tmp_path / "a", helper)
+    decoy_pkg = _decoy(tmp_path / "a2", package)
+    root = tmp_path / "b"
+    (root / package).mkdir(parents=True)
+    (root / package / "__init__.py").write_text("SIDE = 'target'\n", encoding="utf-8")
+    (root / f"{helper}.py").write_text("SIDE = 'target'\n", encoding="utf-8")
+    body = (
+        f"import {helper}, {package}\n\n"
+        f"def answer(inp):\n    return {{'h': {helper}.SIDE, 'p': {package}.SIDE}}\n"
+    )
+    (root / f"{entry}.py").write_text(body, encoding="utf-8")
+    try:
+        target = make_target(TargetSpec(type="python", function=f"{entry}:answer"), root)
+        assert (await target.call(CASE, 0)).output == {"h": "target", "p": "target"}
+        await target.aclose()
+        assert sys.modules[helper] is decoy
+        assert sys.modules[package] is decoy_pkg
+        assert entry not in sys.modules
+    finally:
+        for name in (helper, package):
+            sys.modules.pop(name, None)
+
+
+def test_a_root_named_like_kasauti_never_sets_kasauti_aside(tmp_path: Path) -> None:
+    (tmp_path / "kasauti").mkdir()
+    (tmp_path / "kasauti" / "__init__.py").write_text("", encoding="utf-8")
+    before = dict(sys.modules)
+    try:
+        assert python_target._evict_shadowed(tmp_path.resolve()) == {}
+    finally:
+        sys.modules.update({k: v for k, v in before.items() if k not in sys.modules})
 
 
 async def test_aclose_while_a_job_is_queued_never_raises(tmp_path: Path) -> None:

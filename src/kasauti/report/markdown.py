@@ -2,11 +2,12 @@
 
 Layout, in order: the hidden marker, the verdict and its reasons, safety
 failures and unchecked safety cases, the metric table and its legend and notes,
-flipped cases, added and removed ids, notes and skipped comparisons (each distinct
-line once), check details (only with ``show_inputs``), and a
-short manifest footer. Every string that comes from a suite goes through
-:func:`kasauti.report.escape.escape_text`. The body is cut at whole lines to stay
-under GitHub's comment size limit; the metric table is budgeted before the lists.
+flipped cases (none for a skipped comparison), added and removed ids, notes
+and skipped comparisons (each skipped metric and reason once), check details
+(only with ``show_inputs``), and a short manifest footer. Every string that comes
+from a suite goes through :func:`kasauti.report.escape.escape_text`. The body is
+cut at whole lines to stay under GitHub's comment size limit; the metric table is
+budgeted before the lists.
 """
 
 from __future__ import annotations
@@ -17,8 +18,9 @@ from kasauti.github import GITHUB_BODY_LIMIT
 from kasauti.models import Comparison, RunManifest, Verdict
 from kasauti.report.budget import MORE_RESERVE, Budget, bounded_lines, cost
 from kasauti.report.escape import escape_prose, escape_text, marker_id
-from kasauti.report.headlines import HEADLINES, SKIPPED_RULE, headline
+from kasauti.report.headlines import HEADLINES, headline
 from kasauti.report.numbers import percent
+from kasauti.report.skips import dedupe_notes
 from kasauti.report.table import level_table, metric_table
 
 __all__ = ["GITHUB_BODY_LIMIT", "HEADLINES", "marker_for", "render_markdown"]
@@ -111,6 +113,8 @@ def _lists_after_table(
 ) -> list[str]:
     lines: list[str] = []
     for delta in cmp.deltas if judged else []:
+        if delta.skipped_reason is not None:
+            continue  # no numbers in its row, so its flips would read as a regression
         name = escape_text(delta.metric)
         lines += _section(f"{name}: flipped to fail", delta.flipped_to_fail, budget)
         lines += _section(f"{name}: flipped to pass", delta.flipped_to_pass, budget)
@@ -141,19 +145,9 @@ def _section(
 
 
 def _notes(cmp: Comparison, verdict: Verdict) -> list[str]:
-    """Notes and skipped comparisons, each distinct line once, leaving out any line
-    a verdict reason already says (reasons win)."""
-    skipped = [
-        f"{d.metric}: {SKIPPED_RULE}{d.skipped_reason}"
-        for d in cmp.deltas
-        if d.skipped_reason is not None
-    ]
-    notes: list[str] = []
-    for note in [*cmp.notes, *skipped]:
-        said = note in notes or any(note in reason for reason in verdict.reasons)
-        if not said:
-            notes.append(note)
-    return notes
+    """Notes and skipped comparisons, each skipped metric and reason once, leaving out
+    any line a verdict reason already says (reasons win)."""
+    return dedupe_notes(cmp, verdict.reasons)
 
 
 def _details(details: dict[str, list[str]], budget: Budget) -> list[str]:

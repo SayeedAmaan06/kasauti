@@ -8,6 +8,7 @@ from kasauti.models import LOWER_IS_BETTER, MetricDelta
 from kasauti.report import numbers
 from kasauti.report.budget import MORE_RESERVE, Budget, cost
 from kasauti.report.escape import escape_text
+from kasauti.report.skips import FLIPS_NOT_LISTED
 
 METRIC_CAP = 100
 APPROX_MARK = "†"
@@ -107,6 +108,8 @@ def _notes(deltas: Sequence[MetricDelta]) -> list[str]:
     notes = ["", LEGEND, "", P_WORSE_NOTE, "", DETECTABLE_RISE_NOTE if rises else DETECTABLE_NOTE]
     if any(d.kind == "graded" for d in deltas):
         notes += ["", APPROX_NOTE]
+    if any(d.skipped_reason is not None for d in deltas):
+        notes += ["", FLIPS_NOT_LISTED]
     return notes
 
 

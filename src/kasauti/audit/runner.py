@@ -17,8 +17,9 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from kasauti import aggregate
-from kasauti.audit.mutators import MUTATORS, ROOT, Mutation, PathMutator, dotted, first_difference
+from kasauti.audit.mutators import MUTATORS, Mutation, PathMutator, dotted, first_difference
 from kasauti.audit.null_targets import NULL_TARGETS
+from kasauti.audit.reads import field_of, touches
 from kasauti.audit.report import AuditReport, CheckKill, NullTargetResult, Survivor
 from kasauti.checks.scoring import score_outputs
 from kasauti.judge.check import JudgeCheck
@@ -27,8 +28,6 @@ from kasauti.protocols import Check, Mutator, Target
 
 logger = logging.getLogger("kasauti.audit")
 
-# Checks in these modules read the trace, never the output, so no output mutant touches them.
-TRACE_ONLY_MODULES = frozenset({"kasauti.checks.trace"})
 # With no floors set, a do-nothing target passing more than this share of quality results
 # means the suite is broken.
 NO_FLOOR_PASS_SHARE = 0.5
@@ -210,23 +209,6 @@ def _plant_all(
     return planted
 
 
-def _field_of(check: Check) -> str | None:
-    field = getattr(getattr(check, "spec", None), "field", None)
-    return field if isinstance(field, str) else None
-
-
-def touches(check: Check, path: str) -> bool:
-    """True when a fault at ``path`` lies on, under or above a field ``check`` reads."""
-    if type(check).__module__ in TRACE_ONLY_MODULES:
-        return False
-    field = _field_of(check)
-    if field is None or path == ROOT:
-        return True
-    a, b = field.split("."), path.split(".")
-    shorter = min(len(a), len(b))
-    return a[:shorter] == b[:shorter]
-
-
 def _killers(before: list[CheckResult], after: list[CheckResult]) -> list[int]:
     """Indices of results that caught the fault. A check that broke on the mutant
     (``error`` set) detected nothing, so it is not a kill."""
@@ -268,7 +250,7 @@ def _by_check(checks: list[Check], tallies: list[_Tally]) -> list[CheckKill]:
         CheckKill(
             check=check.name,
             metric=check.metric,
-            field=_field_of(check),
+            field=field_of(check),
             killed=tally.killed,
             touching=tally.touching,
             kill_rate=tally.killed / tally.touching if tally.touching else None,
