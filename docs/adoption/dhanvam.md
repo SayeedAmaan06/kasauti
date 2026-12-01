@@ -71,7 +71,7 @@ suites:
     pack: classification
     target:
       type: command
-      run: python eval/flags_target.py
+      run: "{python} eval/flags_target.py"
       timeout_s: 60
       env: [OPENAI_API_KEY]
     cases: eval/flags.jsonl
@@ -103,7 +103,7 @@ suites:
     pack: generation
     target:
       type: command
-      run: python eval/drafts_target.py
+      run: "{python} eval/drafts_target.py"
       timeout_s: 90
       env: [OPENAI_API_KEY]
     cases: eval/drafts.jsonl

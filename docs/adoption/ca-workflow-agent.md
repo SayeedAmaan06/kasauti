@@ -71,7 +71,7 @@ suites:
     pack: classification
     target:
       type: command
-      run: python eval/classify_target.py
+      run: "{python} eval/classify_target.py"
       timeout_s: 60
       env: [OPENAI_API_KEY]
     cases: eval/ledger.jsonl
@@ -113,7 +113,7 @@ suites:
     pack: agent
     target:
       type: command
-      run: python eval/agent_target.py
+      run: "{python} eval/agent_target.py"
       timeout_s: 120
       env: [OPENAI_API_KEY]
     cases: eval/agent.jsonl

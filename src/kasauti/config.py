@@ -61,9 +61,68 @@ def _line_of(node: yaml.Node, loc: Loc) -> int:
     return line
 
 
+def duplicate_keys(node: yaml.Node) -> list[tuple[str, int, int]]:
+    """``(key, first line, repeated line)`` for every repeated mapping key, at any depth.
+
+    YAML loaders keep the last value of a repeated key and say nothing, so a pasted
+    fragment can silently replace a whole block. Lines are 1-based. Inner mappings
+    are reported before the mapping that holds them.
+    """
+    found: list[tuple[str, int, int]] = []
+    seen: set[int] = set()  # an alias reuses its anchor's node, and may point back at it
+    stack: list[tuple[yaml.Node, bool]] = [(node, False)]
+    while stack:
+        current, expanded = stack.pop()
+        if isinstance(current, yaml.MappingNode) and expanded:
+            found += _repeats_in(current)
+            continue
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(current, yaml.MappingNode):
+            stack.append((current, True))
+            for key, value in reversed(current.value):
+                stack += [(value, False), (key, False)]
+        elif isinstance(current, yaml.SequenceNode):
+            stack += [(item, False) for item in reversed(current.value)]
+    return found
+
+
+_MERGE_TAG = "tag:yaml.org,2002:merge"
+
+
+def _repeats_in(mapping: yaml.MappingNode) -> list[tuple[str, int, int]]:
+    """Repeated scalar keys of one mapping. Keys match by resolved tag and text."""
+    first: dict[tuple[str, str], int] = {}
+    repeats: list[tuple[str, int, int]] = []
+    for key, _ in mapping.value:
+        if not isinstance(key, yaml.ScalarNode) or key.tag == _MERGE_TAG:
+            continue
+        line = key.start_mark.line + 1
+        ident = (key.tag, key.value)
+        if ident in first:
+            repeats.append((key.value, first[ident], line))
+        else:
+            first[ident] = line
+    return repeats
+
+
+def duplicate_key_lines(path: Path, node: yaml.Node) -> list[str]:
+    """One ``file:line: duplicate key`` message per repeated key, naming both lines."""
+    return [
+        f"{path}:{again}: duplicate key {key!r} (first at {path}:{first}); "
+        "merge the two blocks into one"
+        for key, first, again in duplicate_keys(node)
+    ]
+
+
 def _compose(path: Path, text: str) -> tuple[yaml.Node, Any]:
     try:
         node = yaml.compose(text, Loader=yaml.SafeLoader)
+        if node is not None:
+            repeated = duplicate_key_lines(path, node)
+            if repeated:
+                raise ConfigError("\n".join(repeated))
         data = yaml.safe_load(text)
     except yaml.MarkedYAMLError as err:
         mark = err.problem_mark or err.context_mark
@@ -176,6 +235,32 @@ def _gate_problems(suite: SuiteConfig) -> list[str]:
     return problems
 
 
+_RELIABILITY_KEYS = ("min_pass_k", "min_consistency")
+
+
+def _reliability_problems(suite: SuiteConfig) -> list[str]:
+    """``min_pass_k`` and ``min_consistency`` need trials above 1, a share, and a checked metric."""
+    problems: list[str] = []
+    for metric, rule in suite.gate.metrics.items():
+        for key in _RELIABILITY_KEYS:
+            value: float | None = getattr(rule, key)
+            if value is None:
+                continue
+            if suite.trials == 1:
+                problems.append(
+                    f"metric {metric!r} sets {key} but the suite runs one trial; "
+                    "set trials to 2 or more, or remove it"
+                )
+            if not 0.0 <= value <= 1.0:
+                problems.append(f"metric {metric!r}: {key} must be between 0 and 1")
+            if metric in LOWER_IS_BETTER:
+                problems.append(
+                    f"metric {metric!r} sets {key}, but {metric} is measured, not passed "
+                    "or failed; set it on a check's metric"
+                )
+    return problems
+
+
 def _fingerprint_problems(suite: SuiteConfig, root: Path) -> list[str]:
     problems: list[str] = []
     for pattern in suite.fingerprint:
@@ -213,6 +298,25 @@ def _invariance_problems(suite: SuiteConfig, root: Path) -> list[str]:
     return problems
 
 
+def _yaml_duplicate_problems(path: Path) -> list[str]:
+    """Repeated keys in a YAML file another module loads. Unreadable files are theirs to report."""
+    try:
+        node = yaml.compose(path.read_text(encoding="utf-8-sig"), Loader=yaml.SafeLoader)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return []
+    return [] if node is None else duplicate_key_lines(path, node)
+
+
+def _rubric_problems(suite: SuiteConfig, root: Path) -> list[str]:
+    paths = {
+        root / rubric
+        for spec in suite.checks
+        if spec.check == "judge" and isinstance(rubric := spec.params.get("rubric"), str)
+    }
+    inside = [p for p in sorted(paths) if p.resolve().is_relative_to(root.resolve())]
+    return [line for path in inside if path.is_file() for line in _yaml_duplicate_problems(path)]
+
+
 def unchecked_safety_cases(cases: list[Case], checks: list[Check]) -> list[str]:
     """Ids of safety-tier cases to which no check applies, in case order."""
     return [
@@ -238,8 +342,10 @@ def check_config(
         if known_checks is not None:
             found += [msg for _, msg in _unknown_in_suite(suite, known_checks)]
         found += _gate_problems(suite)
+        found += _reliability_problems(suite)
         found += _fingerprint_problems(suite, root)
         found += _fingerprint_env_problems(suite)
         found += _invariance_problems(suite, root)
+        found += _rubric_problems(suite, root)
         problems += [f"suite {suite.name!r}: {p}" for p in found]
     return problems
