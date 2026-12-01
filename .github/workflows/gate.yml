@@ -96,7 +96,7 @@ jobs:
       - name: Resolve the Action commit
         id: kasauti-ref
         env:
-          KASAUTI_REF: ${{ inputs.kasauti-ref || github.job_workflow_sha }}
+          KASAUTI_REF: ${{ inputs.kasauti-ref || job.workflow_sha }}
         run: |
           set -euo pipefail
           # A full commit SHA only: a branch or tag could move under the caller's pin.
@@ -241,7 +241,7 @@ jobs:
       - name: Resolve the Action commit
         id: kasauti-ref
         env:
-          KASAUTI_REF: ${{ inputs.kasauti-ref || github.job_workflow_sha }}
+          KASAUTI_REF: ${{ inputs.kasauti-ref || job.workflow_sha }}
         run: |
           set -euo pipefail
           # A full commit SHA only: a branch or tag could move under the caller's pin.

@@ -1,0 +1,6 @@
+# actionlint settings. `job.workflow_sha` is documented by GitHub (the commit of the
+# workflow file that defines the current job) but is newer than some actionlint releases.
+paths:
+  .github/workflows/gate.yml:
+    ignore:
+      - 'property "workflow_sha" is not defined in object type'

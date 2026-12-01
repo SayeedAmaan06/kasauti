@@ -179,10 +179,8 @@ jobs:
           sha256sum --check --strict "$sums"
           expected="$(wc -l < "$sums" | tr -d ' ')"
           # Every regular file, hidden ones and ones in subdirectories included.
-          shopt -s nullglob dotglob globstar
-          files=(dist/** dist-sbom/**)
-          actual=0
-          for f in "${files[@]}"; do if [ -f "$f" ]; then actual=$((actual + 1)); fi; done
+          # find, not globstar: the same script must run under bash 3.2.
+          actual="$(find dist dist-sbom -type f | wc -l | tr -d ' ')"
           if [ "$expected" -lt 1 ] || [ "$expected" != "$actual" ]; then
             echo "::error title=release::$actual downloaded files, $expected in the build job's manifest"
             exit 1
@@ -229,10 +227,8 @@ jobs:
           sha256sum --check --strict "$sums"
           expected="$(wc -l < "$sums" | tr -d ' ')"
           # Every regular file, hidden ones and ones in subdirectories included.
-          shopt -s nullglob dotglob globstar
-          files=(dist/** dist-sbom/**)
-          actual=0
-          for f in "${files[@]}"; do if [ -f "$f" ]; then actual=$((actual + 1)); fi; done
+          # find, not globstar: the same script must run under bash 3.2.
+          actual="$(find dist dist-sbom -type f | wc -l | tr -d ' ')"
           if [ "$expected" -lt 1 ] || [ "$expected" != "$actual" ]; then
             echo "::error title=release::$actual downloaded files, $expected in the build job's manifest"
             exit 1

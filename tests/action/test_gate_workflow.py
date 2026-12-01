@@ -82,7 +82,7 @@ def test_action_checkout_is_pinned_to_the_workflow_commit(gate: dict[str, Any]) 
         assert step["with"]["path"] == ".kasauti-action"
         assert step["with"]["ref"] == "${{ steps.kasauti-ref.outputs.ref }}"
         guard = step_by_id({"jobs": {name: gate["jobs"][name]}}, "kasauti-ref")
-        assert "github.job_workflow_sha" in guard["env"]["KASAUTI_REF"]
+        assert "job.workflow_sha" in guard["env"]["KASAUTI_REF"]
 
 
 def test_holdout_job_runs_only_on_pushes_to_main(gate: dict[str, Any]) -> None:
