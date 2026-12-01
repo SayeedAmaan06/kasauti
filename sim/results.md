@@ -3,8 +3,8 @@
 - Command: `python -m sim.study`
 - Python 3.12.13 (results reproduce byte for byte on the same minor version, 3.12); master seed 20261201
 - Replications: 20,000 per single-metric cell, 10,000 per suite-level cell, 2,000 verification suites per size
-- Gate posterior: 20,000 draws, seed 0 (the `GateSpec` defaults)
-- Wall time: 1373 s on 12 worker process(es). This line and the Python patch version are the only ones that change between reruns.
+- Gate change: the raw paired difference, head minus base; `p_worse` is the exact closed form, so no gate setting adds Monte Carlo noise
+- Wall time: 1992 s on 12 worker process(es). This line and the Python patch version are the only ones that change between reruns.
 
 ## Recommendation
 
@@ -57,10 +57,11 @@ they ask for:
 3. **Paired bootstrap**: also require `P*(mean* < 0) >= p_threshold` under resampling of
    the pairs, computed exactly (the limit of infinitely many resamples), so it has no
    resampling noise.
-4. **Shipped rule**: block when the posterior median `delta < -max_drop` and `p_worse`
-   survives the Holm step-down at `alpha = 1 - p_threshold`, with the Dirichlet(1/2) paired
-   posterior. `p_worse` is the shipped closed form and `delta` the shipped 20,000-draw
-   posterior median with the gate's default seed.
+4. **Shipped rule**: block when the raw paired difference `delta < -max_drop` (head minus
+   base on shared units, as `compare` reports it) and `p_worse` survives the Holm
+   step-down at `alpha = 1 - p_threshold`, with the Dirichlet(1/2) paired posterior.
+   `p_worse` is the shipped closed form. With one metric it is the fixed-threshold rule
+   plus the evidence requirement.
 
 All four rules are scored on the same simulated tables in each cell.
 
@@ -73,16 +74,16 @@ each metric keeps the same marginal rates. A suite is blocked when any metric bl
 with the Holm step-down (shipped) and without it (each metric alone at `p_threshold`).
 
 **The fast path.** Building millions of `RunResult` objects is too slow, so rule 4 runs on
-the tables directly. It still calls the shipped `binary_p_worse`, `paired_binary` (for
-`delta`, cached per table) and `holm_reject`; it skips aggregation and reporting. To show
+the tables directly. It still calls the shipped `binary_p_worse` and `holm_reject` and
+computes `delta` as `compare` does; it skips aggregation and reporting. To show
 it is the real decision, random suites of 1, 2, 3, 5, 10 or 20 gated metrics, each with its own
 tolerance (0, 0.02, 0.03 or 0.05), a random `p_threshold` from the sweep, and tables drawn
 from the study's model with a random drop and discordance, are turned into real base and
 head `RunResult` objects and judged by `kasauti.compare.compare` then
 `kasauti.gate.decide`. The table below gives the measured agreement on the block (`fail`)
-decision. Both sides call the same `paired_binary`, so agreement on `delta` is by
-construction; what the check tests is everything around it: aggregation into units, the
-paired counts, the Holm family, the float form of each comparison and the verdict order.
+decision. What the check tests is everything around the two numbers: aggregation into
+units, the paired counts, the raw `delta` and its float form, the Holm family and the
+verdict order.
 It does not test the study's own sampler; `tests/sim` does that against exact
 enumeration, and the exact-rate table below checks the whole pipeline at `max_drop` 0.
 
@@ -109,9 +110,8 @@ enumeration, and the exact-rate table below checks the whole pipeline at `max_dr
 - **Mixed families.** The suite grid uses one discordance for every metric in a family
   and no real drop on any of them. Families of binary and graded metrics together are
   not simulated.
-- **Other gate settings.** Only the default posterior seed and draw count are used. A
-  different seed moves `delta` by Monte Carlo noise for tables whose median sits at the
-  tolerance.
+- **Other gate settings.** The posterior seed and draw count move only the reported
+  interval, which the drop rule does not read, so they are not varied.
 - **Everything outside the drop rule.** Safety, `min`, `max` and the error-rate rule
   are not part of this study.
 
@@ -140,8 +140,8 @@ Monte Carlo error: a block rate near 0.05 has a standard error of 0.0015 in a si
 
 At `max_drop` 0 the shipped single-metric false-block rate can be computed exactly (see
 `sim/exact.py`): the chance that `p_worse` survives, summed over every possible table.
-It is an upper bound that the simulated rate should match within Monte Carlo noise,
-because the posterior median is negative whenever `p_worse` is that high. The last
+It equals the shipped rate, because the raw `delta` is negative whenever `p_worse` is
+that high, so the simulated rate should match it within Monte Carlo noise. The last
 column is the gap in standard errors; values beyond about 3 would point to a fault in
 the sampler or the fast path.
 
@@ -324,7 +324,7 @@ in every other column it is the block rate, and the miss rate is one minus it.
 | 300 | 0.20 | 0.03 | 0.0457 | 0.1681 | 0.5161 | 0.9346 |
 | 300 | 0.20 | 0.05 | 0.0234 | 0.1186 | 0.4738 | 0.9328 |
 
-### Rule (4) shipped rule: Dirichlet(1/2) posterior, delta < -max_drop and p_worse at p_threshold 0.95
+### Rule (4) shipped rule: raw delta < -max_drop and Dirichlet(1/2) p_worse at p_threshold 0.95
 
 | n | discordance | max_drop | drop 0.00 (false block) | drop 0.02 (block) | drop 0.05 (block) | drop 0.10 (block) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -377,7 +377,7 @@ in every other column it is the block rate, and the miss rate is one minus it.
 | 300 | 0.20 | 0.03 | 0.0515 | 0.1822 | 0.5371 | 0.9415 |
 | 300 | 0.20 | 0.05 | 0.0234 | 0.1186 | 0.4748 | 0.9364 |
 
-### Rule (4) shipped rule: Dirichlet(1/2) posterior, delta < -max_drop and p_worse at p_threshold 0.97
+### Rule (4) shipped rule: raw delta < -max_drop and Dirichlet(1/2) p_worse at p_threshold 0.97
 
 | n | discordance | max_drop | drop 0.00 (false block) | drop 0.02 (block) | drop 0.05 (block) | drop 0.10 (block) |
 | --- | --- | --- | --- | --- | --- | --- |

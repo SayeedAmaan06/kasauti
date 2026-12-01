@@ -2,10 +2,10 @@
 
 With no real change and no tolerance, the shipped rule blocks a single metric when
 ``p_worse >= p_threshold`` (through ``1 - p_worse <= 1 - p_threshold``, as Holm with one
-metric reads it) and the posterior median ``delta`` is negative. This module computes the
-probability of the first condition exactly. It is an upper bound on the shipped
-false-block rate at ``max_drop = 0`` and, on the simulated grid, equal to it up to
-Monte Carlo noise, because ``delta`` is negative whenever ``p_worse`` is that high.
+metric reads it) and the raw paired difference ``delta`` is negative. This module computes
+the probability of the first condition exactly. It equals the shipped false-block rate
+at ``max_drop = 0``, because ``p_worse >= p_threshold >= 1/2`` needs more base-only than
+head-only units, which makes the raw ``delta`` negative.
 
 Given the discordant count ``K ~ Binomial(n, d)``, the base-only count is
 ``Binomial(K, 1/2)`` and ``p_worse`` rises with it, so the rule passes the evidence half

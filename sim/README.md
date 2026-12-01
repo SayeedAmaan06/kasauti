@@ -13,7 +13,7 @@ uv run python -m sim.study --quick    # small grid in under a minute, writes res
 uv run python -m sim.study --workers 4 --out some/dir
 ```
 
-The full run took about 23 minutes on 12 worker processes; most of it is the check of
+The full run took about 33 minutes on 12 worker processes on a busy machine; most of it is the check of
 the fast path against the real gate. It exits 1 if that check finds any disagreement.
 The JSON is byte-identical across reruns on the same Python minor version, whatever the
 worker count: each cell draws from its own seed, derived from one master seed and the
@@ -31,9 +31,9 @@ cell's key. `results.md` differs between reruns only in its wall-time line.
 | `exact.py` | Exact single-metric false-block rates over a fine grid of sizes and discordances, no simulation |
 | `findings.py` | The prose findings in `results.md`, every number read from the JSON |
 | `rules.py` | Rules 1 to 3: fixed threshold, CLT paired test, exact paired bootstrap |
-| `shipped.py` | Rule 4, the shipped rule, as a fast path that calls the shipped `binary_p_worse`, `paired_binary` and `holm_reject` |
+| `shipped.py` | Rule 4, the shipped rule, as a fast path that calls the shipped `binary_p_worse` and `holm_reject` and reads the raw paired `delta` as `compare` does |
 | `verify.py` | Builds real `RunResult` objects and checks the fast path against `compare` plus `decide` |
-| `engine.py` | Draws the cells, computes the shipped deltas once per table, counts blocks |
+| `engine.py` | Draws the cells and counts blocks per rule, tolerance and threshold |
 | `analysis.py` | False-block rates, the threshold search, its cost in miss rate |
 | `tables.py`, `report.py` | Render `results.md` from the JSON |
 | `study.py` | The command line |

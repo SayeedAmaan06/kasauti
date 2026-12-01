@@ -6,7 +6,7 @@ import time
 import pytest
 
 from kasauti.stats.paired import paired_binary, paired_graded
-from kasauti.stats.power import detectable_drop, detectable_drop_graded
+from kasauti.stats.power import _min_n10_beyond, detectable_drop, detectable_drop_graded
 
 
 def test_detectable_drop_shrinks_as_n_grows() -> None:
@@ -81,8 +81,16 @@ def _full_rule_power(n: int, disc: float, drop: float, max_drop: float, suites: 
             n10 += u < p10
             n01 += p10 <= u < p10 + p01
         result = paired_binary(n - n10 - n01, n10, n01, 0, draws=300, seed=suite)
-        flagged += result.p_worse >= 0.95 and result.delta < -max_drop
+        # The gate's change is the raw paired difference, head minus base.
+        flagged += result.p_worse >= 0.95 and (n01 - n10) / n < -max_drop
     return flagged / suites
+
+
+def test_tolerance_part_reads_the_raw_difference_not_the_posterior_mean() -> None:
+    # n = 20, max_drop 0.24: the raw change (0 - n10) / 20 is below -0.24 from n10 = 5.
+    # The posterior mean (n01 - n10) / (n + 2) would need n10 = 6.
+    assert _min_n10_beyond(0, 20, 0.24) == 5
+    assert _min_n10_beyond(2, 40, 0.1) == 7
 
 
 @pytest.mark.parametrize(("n", "max_drop"), [(100, 0.0), (100, 0.05), (300, 0.03)])

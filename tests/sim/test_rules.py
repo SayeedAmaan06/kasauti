@@ -91,14 +91,14 @@ def _table_with_p_worse(low: float, high: float) -> tuple[int, int]:
 
 
 def test_shipped_single_metric_needs_both_halves() -> None:
-    table = (8, 1)  # p_worse about 0.99
+    table = (8, 1)  # p_worse about 0.99, raw delta -7 / 50 = -0.14
     assert shipped.p_worse(*table) > 0.98
-    deltas = {(50, 8, 1): -0.12}
-    assert shipped.blocks(50, [table], [0.05], 0.95, deltas)
-    assert not shipped.blocks(50, [table], [0.15], 0.95, deltas)  # inside the tolerance
-    assert not shipped.blocks(50, [table], [0.0], 0.999, deltas)  # evidence too weak
+    assert shipped.raw_delta(50, *table) == -0.14
+    assert shipped.blocks(50, [table], [0.05], 0.95)
+    assert not shipped.blocks(50, [table], [0.15], 0.95)  # inside the tolerance
+    assert not shipped.blocks(50, [table], [0.0], 0.999)  # evidence too weak
     # delta exactly at -max_drop is not beyond it.
-    assert not shipped.blocks(50, [table], [0.12], 0.95, deltas)
+    assert not shipped.blocks(50, [table], [0.14], 0.95)
 
 
 def test_shipped_holm_step_down_versus_per_metric() -> None:
@@ -106,22 +106,21 @@ def test_shipped_holm_step_down_versus_per_metric() -> None:
     # first needs one p below 0.05 / 2.
     weak = _table_with_p_worse(0.95, 0.975)
     family = [weak, weak]
-    deltas = {(100, *weak): -0.2}
     assert shipped.survivors(family, 0.95, holm=False) == [0, 1]
     assert shipped.survivors(family, 0.95, holm=True) == []
-    assert shipped.blocks(100, family, [0.0, 0.0], 0.95, deltas, holm=False)
-    assert not shipped.blocks(100, family, [0.0, 0.0], 0.95, deltas, holm=True)
+    assert shipped.blocks(100, family, [0.0, 0.0], 0.95, holm=False)
+    assert not shipped.blocks(100, family, [0.0, 0.0], 0.95, holm=True)
     # A strong first metric lets the step-down reach the weak one at alpha / 1.
     strong = (30, 0)
     family = [strong, weak]
     assert shipped.survivors(family, 0.95, holm=True) == [0, 1]
-    deltas = {(100, *strong): 0.01, (100, *weak): -0.2}
-    assert shipped.blocks(100, family, [0.05, 0.05], 0.95, deltas)
+    assert shipped.blocks(100, family, [0.5, 0.0], 0.95)
+    assert not shipped.blocks(100, family, [0.5, 0.5], 0.95)
 
 
-def test_shipped_needs_every_surviving_delta() -> None:
-    with pytest.raises(KeyError):
-        shipped.blocks(100, [(30, 0)], [0.0], 0.95, {})
+def test_shipped_worst_survivor_reads_the_raw_delta() -> None:
+    assert shipped.worst_survivor(100, [(30, 0), (2, 1)], 0.95) == -0.3
+    assert shipped.worst_survivor(100, [(2, 1)], 0.95) is None
     assert not shipped.may_survive(0, 0, 0.9)
     assert shipped.may_survive(30, 0, 0.99)
     assert shipped.survivors([], 0.95, holm=True) == []
