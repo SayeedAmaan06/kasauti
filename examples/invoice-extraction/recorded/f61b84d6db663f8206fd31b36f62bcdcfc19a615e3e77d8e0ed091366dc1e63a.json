@@ -1,0 +1,1 @@
+{"case_id":"bill-025","trial":0,"output":{"readable":true,"seller":"Test Kirana Stores","gstin":"00ZZZZZ0025Z1ZX","date":"2026-06-01","total":370650,"items":[{"name":"Rice 25kg","amount":125000},{"name":"Paneer 2kg","amount":152000},{"name":"Tea dust 1kg","amount":76000}]},"trace":[],"error":null,"latency_ms":251.71560001035687,"cost_usd":0.0,"cached":false}

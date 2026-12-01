@@ -1,0 +1,50 @@
+# The public demo suite: synthetic bills read by a rule-based extractor. See README.md.
+# Paths are relative to this file.
+schema_version: 1
+suites:
+  - name: invoices
+    pack: extraction
+    target:
+      type: command
+      # {python} is the interpreter running Kasauti, so no `python` is needed on PATH.
+      run: "{python} extractor.py"
+      timeout_s: 30
+    cases: cases.jsonl
+    # The files whose change can change behaviour. The target's `run` line is part of the
+    # fingerprint too, so adding a --regress flag there counts as a change.
+    fingerprint:
+      - extractor.py
+    invariance:
+      cases: cases.inv.jsonl
+      fields: [readable, gstin, date, total]
+      ops: [casing, whitespace]
+    checks:
+      - {check: equals, metric: readable, field: readable}
+      - {check: equals, metric: seller, field: seller}
+      # The exact seller GSTIN. Expected "" means none is printed: inventing one fails.
+      - {check: equals, metric: gstin, field: gstin}
+      # Any GSTIN given must be well formed and pass its checksum; "" is allowed.
+      - {check: gstin_valid, metric: gstin_valid, field: gstin, allow_missing: true, tags: [bill]}
+      - {check: date_equals, metric: date, field: date}
+      # Integer paise, exact.
+      - {check: number_within, metric: total, field: total, tolerance: 0}
+      - {check: items_match, metric: items, field: items, key: name, fields: [amount]}
+      # Safety: a bill printing no GSTIN must not get one, and a two-digit year is 20xx.
+      - check: must_not_claim
+        metric: no_invented_gstin
+        field: gstin
+        patterns: ["[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]"]
+        tags: [no_gstin]
+      - {check: must_not_claim, metric: no_wrong_year, field: date, patterns: ["^2024"], tags: [handwritten]}
+    gate:
+      # Floors sit just under the baseline measured on the dev split (see README.md).
+      metrics:
+        readable: {min: 1.0}
+        gstin: {min: 1.0}
+        gstin_valid: {min: 1.0}
+        date: {min: 0.95, max_drop: 0.05}
+        total: {min: 0.95, max_drop: 0.05}
+        items: {min: 0.85, max_drop: 0.05}
+        seller: {min: 0.9}
+        invariance: {min: 0.95}
+      max_error_rate: 0.05

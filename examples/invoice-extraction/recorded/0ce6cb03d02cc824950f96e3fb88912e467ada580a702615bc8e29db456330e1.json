@@ -1,0 +1,1 @@
+{"case_id":"bill-027","trial":0,"output":{"readable":true,"seller":"Dummy Wholesale Mart","gstin":"00ZZZZZ0027Z1ZV","date":"2026-03-11","total":403000,"items":[{"name":"Milk 20L","amount":312000},{"name":"Onions 10kg","amount":60000},{"name":"Red chilli 1kg","amount":31000}]},"trace":[],"error":null,"latency_ms":358.5996000037994,"cost_usd":0.0,"cached":false}

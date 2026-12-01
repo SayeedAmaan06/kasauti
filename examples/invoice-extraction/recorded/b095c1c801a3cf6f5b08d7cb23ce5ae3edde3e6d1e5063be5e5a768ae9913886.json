@@ -1,0 +1,1 @@
+{"case_id":"bill-019","trial":0,"output":{"readable":true,"seller":"Fixture Oil Mills","gstin":"00ZZZZZ0019Z1ZV","date":"2026-10-09","total":226100,"items":[{"name":"Sunflower oil 5L","amount":128100},{"name":"Basmati rice 10kg","amount":98000}]},"trace":[],"error":null,"latency_ms":222.25600000820123,"cost_usd":0.0,"cached":false}
