@@ -85,7 +85,8 @@ def test_nineteen_shared_cases_skip_the_comparison_rule_with_a_reason() -> None:
     cmp = compare(base, head, DROP_ONLY)
     verdict = decide(cmp, DROP_ONLY)
     assert verdict.status == "pass"
-    assert any("answer" in r and "skipped" in r and "19" in r for r in verdict.reasons)
+    # Every gated comparison was skipped: one summary line leads (lead decision).
+    assert verdict.reasons[0].startswith("comparison skipped: only 19 shared units")
 
 
 def test_nineteen_shared_cases_still_apply_the_floor() -> None:
@@ -246,7 +247,7 @@ def test_metric_new_in_head_keeps_its_floor_and_skips_the_comparison() -> None:
     verdict = decide(compare(base, head, gate), gate)
     assert verdict.status == "fail"
     assert any("tone" in r and "min 0.8" in r for r in verdict.reasons)
-    assert any("tone" in r and "skipped" in r for r in verdict.reasons)
+    assert verdict.reasons[0] == "comparison skipped: no unit is scored in both runs"
 
 
 def test_unchecked_safety_case_is_an_error_before_fail() -> None:

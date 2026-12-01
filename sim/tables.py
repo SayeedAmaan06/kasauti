@@ -12,7 +12,7 @@ RULE_NAMES = {
     "fixed": "(1) fixed threshold on the difference of averages",
     "clt": "(2) CLT paired test",
     "bootstrap": "(3) paired bootstrap (exact, infinite resamples)",
-    "shipped": "(4) shipped rule: Dirichlet(1/2) posterior, delta < -max_drop and p_worse",
+    "shipped": "(4) shipped rule: raw delta < -max_drop and Dirichlet(1/2) p_worse",
 }
 TOLERANCE_CASES = (("0.02", "0.02"), ("0.05", "0.05"), ("0.02", "0.03"), ("0.02", "0.05"))
 

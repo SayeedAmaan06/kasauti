@@ -122,12 +122,7 @@ def real_blocks(base: RunResult, head: RunResult, sample: Sample) -> bool:
 
 
 def fast_blocks(sample: Sample) -> bool:
-    deltas = {
-        (sample.n, n10, n01): shipped.posterior_delta((sample.n, n10, n01))
-        for n10, n01 in sample.tables
-        if shipped.may_survive(n10, n01, sample.p_threshold)
-    }
-    return shipped.blocks(sample.n, sample.tables, sample.max_drops, sample.p_threshold, deltas)
+    return shipped.blocks(sample.n, sample.tables, sample.max_drops, sample.p_threshold)
 
 
 def check_one(args: tuple[int, int, int, tuple[float, ...]]) -> Outcome:

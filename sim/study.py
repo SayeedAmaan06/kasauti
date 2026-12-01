@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from sim import analysis, engine, exact, report, shipped, verify
+from sim import analysis, engine, exact, report, verify
 from sim.grid import FULL, QUICK, Grid
 
 HERE = Path(__file__).resolve().parent
@@ -29,7 +29,6 @@ _MAX_WORKERS = 61 if sys.platform == "win32" else 1024
 
 Singles = tuple[list[engine.SingleCell], list[engine.Tally]]
 Suites = tuple[list[engine.SuiteCell], list[engine.FamilyTally]]
-Deltas = dict[shipped.DeltaKey, float]
 
 
 def _single(grid: Grid, workers: int) -> Singles:
@@ -55,16 +54,6 @@ def _suite(grid: Grid, workers: int) -> Suites:
     ]
     families = engine.run_map(engine.draw_suite, [(grid.master_seed, c) for c in cells], workers)
     return cells, families
-
-
-def _deltas(grid: Grid, singles: Singles, suites: Suites, workers: int) -> Deltas:
-    lowest = min(grid.thresholds)
-    keys: set[shipped.DeltaKey] = set()
-    for cell, tally in zip(*singles, strict=True):
-        keys |= engine.needed_deltas(cell.n, (t for t, _ in tally), lowest)
-    for scell, families in zip(*suites, strict=True):
-        keys |= engine.needed_deltas(scell.n, (t for f, _ in families for t in f), lowest)
-    return engine.compute_deltas(keys, workers)
 
 
 def _verification(grid: Grid, workers: int) -> list[dict[str, Any]]:
@@ -95,8 +84,6 @@ def _meta(grid: Grid) -> dict[str, Any]:
         "suite_reps": grid.suite_reps,
         "verify_per_size": grid.verify_per_size,
         "verify_metric_counts": list(verify.METRIC_COUNTS),
-        "gate_draws": shipped.GATE_DRAWS,
-        "gate_seed": shipped.GATE_SEED,
         "sizes": list(grid.sizes),
         "drops": [engine.label(x) for x in grid.drops],
         "discordances": [engine.label(x) for x in grid.discordances],
@@ -109,14 +96,14 @@ def _meta(grid: Grid) -> dict[str, Any]:
 
 
 def _counts(
-    grid: Grid, singles: Singles, suites: Suites, deltas: Deltas, workers: int
+    grid: Grid, singles: Singles, suites: Suites, workers: int
 ) -> tuple[list[dict[str, Any]], list[dict[str, engine.ByThreshold]]]:
     axes = engine.Axes(grid.max_drops, grid.thresholds)
     suite_axes = engine.Axes(grid.suite_max_drops, grid.thresholds)
     single_items = [(c, t, axes) for c, t in zip(*singles, strict=True)]
     suite_items = [(c, f, suite_axes) for c, f in zip(*suites, strict=True)]
-    single_counts = engine.run_counts(engine.count_single, single_items, deltas, workers)
-    suite_counts = engine.run_counts(engine.count_suite, suite_items, deltas, workers)
+    single_counts = engine.run_map(engine.count_single, single_items, workers)
+    suite_counts = engine.run_map(engine.count_suite, suite_items, workers)
     return single_counts, suite_counts
 
 
@@ -124,8 +111,7 @@ def run(grid: Grid, workers: int) -> dict[str, Any]:
     """Every number of the study, as the JSON document that is written."""
     singles = _single(grid, workers)
     suites = _suite(grid, workers)
-    deltas = _deltas(grid, singles, suites, workers)
-    single_counts, suite_counts = _counts(grid, singles, suites, deltas, workers)
+    single_counts, suite_counts = _counts(grid, singles, suites, workers)
     doc: dict[str, Any] = {
         "meta": _meta(grid),
         "single": [
