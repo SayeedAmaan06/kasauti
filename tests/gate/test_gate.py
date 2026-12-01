@@ -84,8 +84,8 @@ def test_nineteen_shared_cases_skip_the_comparison_rule_with_a_reason() -> None:
     head = scored_run(passes("c", 19, failing=range(6)))
     cmp = compare(base, head, DROP_ONLY)
     verdict = decide(cmp, DROP_ONLY)
-    assert verdict.status == "pass"
-    # Every gated comparison was skipped: one summary line leads (lead decision).
+    # Every gated comparison was skipped: a warn, never a quiet pass, and one summary leads.
+    assert verdict.status == "warn"
     assert verdict.reasons[0].startswith("comparison skipped: only 19 shared units")
 
 

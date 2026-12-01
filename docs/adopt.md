@@ -181,7 +181,9 @@ with its variants.
   when too many outputs are target errors (`max_error_rate`, default 5%).
 - **Cannot:** say anything about accuracy. There are no labels. With fewer than 20 shared
   cases (`min_shared_cases`) the base-against-head comparison is skipped, and the comment
-  says so.
+  says so. If the gate has a `max_drop` or `max_rise` rule, every pull request on such a
+  small suite ends as WARN (exit code 0, the job stays green), never PASS: nothing was
+  compared, so nothing shows the change is safe. A gate with floors only passes as before.
 
 **Done when:** `kasauti validate` prints `valid`; the audit reports that the do-nothing
 targets fail the suite; a pull request shows one sticky comment with a verdict; and a
@@ -213,7 +215,9 @@ large a drop could pass unseen.
 
 **Cannot claim:** that a small drop did not happen. At 30 cases the detectable drop is
 usually large (tens of points on a pass-or-fail metric). A drop smaller than that is
-reported as `warn` or not at all.
+reported as `warn` or not at all. A pull request that removes cases until fewer than 20 units
+are shared by base and head skips the comparison, and ends as WARN with
+`comparison skipped: only N shared units (need 20)` first in the comment.
 
 **Done when:** every gated metric has a floor taken from a real run, and the comment's
 detectable-drop column has a number for each of them.
@@ -517,8 +521,9 @@ with the base commit checked out in `../base`.
 The comment has one headline, then safety failures, then a metric table, then the cases
 that flipped.
 
-- **Verdict.** `PASS`: no blocking change found. `WARN`: a drop was seen but the evidence
-  is weak; this does not block. `FAIL`: this change blocks the merge. `ERROR`: too many
+- **Verdict.** `PASS`: no blocking change found. `WARN`: this does not block, but read
+  the reasons: a drop with weak evidence, a comparison that could not run, a safety case
+  removed or demoted, or cases that crashed only in head. `FAIL`: this change blocks the merge. `ERROR`: too many
   outputs were target or judge errors to judge the change. An outage is `error`, never a
   regression. Exit codes: 0 pass or warn, 1 fail, 2 error.
 - **Safety failures** are listed first, as `<case id>: <check> (trial <n>)`. Any entry

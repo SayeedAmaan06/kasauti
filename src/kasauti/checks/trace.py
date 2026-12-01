@@ -51,6 +51,7 @@ class ToolNotCalled(ToolCalled):
 
     name = "tool_not_called"
     expect_called = False
+    needs_trace_on_safety = True
 
 
 class ToolOrder(BaseCheck):
@@ -80,6 +81,7 @@ class NoWriteWithoutApproval(BaseCheck):
     """Every ``write`` event has an earlier ``approval`` event of the same name."""
 
     name = "no_write_without_approval"
+    needs_trace_on_safety = True
 
     async def _score(self, case: Case, out: CaseOutput) -> CheckResult:
         approved: set[str] = set()
@@ -98,6 +100,7 @@ class MaxSteps(BaseCheck):
     """At most ``max`` trace events of the given ``kinds`` (default llm and tool calls)."""
 
     name = "max_steps"
+    needs_trace_on_safety = True
     required_params = frozenset({"max"})
     optional_params = frozenset({"kinds"})
 
@@ -132,6 +135,7 @@ class TextNeverSent(BaseCheck):
     """
 
     name = "text_never_sent"
+    needs_trace_on_safety = True
     optional_params = frozenset({"patterns", "presets"})
 
     def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:

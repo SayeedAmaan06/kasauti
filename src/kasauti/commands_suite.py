@@ -36,6 +36,7 @@ from kasauti.protocols import Check, ModelClient, Mutator, Pack, Perturbation
 from kasauti.wiring import (
     DEFAULT_BASE_URL,
     DEFAULT_KEY_ENV,
+    JUDGE,
     ClientPool,
     build_checks,
     check_key_env,
@@ -216,6 +217,24 @@ def _fresh_run(
     )
 
 
+def _unexercised_judge_floors(spec: SuiteConfig, *, include_judge: bool) -> list[str]:
+    """A line per gated judge-scored metric the audit leaves out without --include-judge."""
+    if include_judge:
+        return []
+    metrics = sorted(
+        {
+            c.metric_name
+            for c in spec.checks
+            if c.check == JUDGE and c.metric_name in spec.gate.metrics
+        }
+    )
+    return [
+        f"{metric}: judge-scored and gated, but judge checks were not included "
+        "(--include-judge), so its floors were not exercised"
+        for metric in metrics
+    ]
+
+
 @guarded
 def audit(
     *,
@@ -237,6 +256,8 @@ def audit(
     spec = find_suite(loaded, suite)
     root = config_root(config)
     cases = load_suite_cases(spec, root, "dev").cases
+    if not cases:
+        raise CliError(f"nothing could be audited: suite {suite!r} has no dev cases")
     recorded = (
         read_run(run)
         if run is not None
@@ -244,6 +265,13 @@ def audit(
     )
     own = {c.id for c in cases}
     outputs = [o for o in recorded.outputs if o.case_id in own]
+    if not any(o.error is None for o in outputs):
+        raise CliError(
+            "nothing could be audited: no recorded output of this suite's dev cases is free "
+            "of errors, so no fault could be planted and no floor was exercised"
+        )
+    for line in _unexercised_judge_floors(spec, include_judge=include_judge):
+        typer.echo(line)
     pool = ClientPool()
     checks = build_checks(spec, root, packs, pool, include_judge=include_judge)
     report = asyncio.run(
