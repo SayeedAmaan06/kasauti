@@ -1,6 +1,6 @@
 # 0003. Four packs and label-free tests in v0.1; advanced statistics and importers in v0.2
 
-- Status: proposed (from the v0.1 plan, awaiting approval)
+- Status: accepted
 - Date: 2026-11-30
 - Source: `docs/superpowers/plans/2026-11-30-kasauti-v0.1.md`, "Decisions and next steps"
 
