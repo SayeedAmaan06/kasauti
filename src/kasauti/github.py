@@ -18,15 +18,17 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import httpx
+from kasauti.report.budget import GITHUB_BODY_LIMIT
+
+if TYPE_CHECKING:
+    import httpx
 
 logger = logging.getLogger("kasauti.github")
 
 API_ROOT = "https://api.github.com"
 API_VERSION = "2022-11-28"
-GITHUB_BODY_LIMIT = 65_536
 PER_PAGE = 100
 # Stop paging after this many pages (10,000 comments), so a bad Link header cannot loop.
 MAX_PAGES = 100
@@ -229,6 +231,8 @@ def _comments(response: httpx.Response) -> list[dict[str, Any]]:
 
 
 async def _send(api: _Api, method: str, url: str, payload: dict[str, str] | None) -> httpx.Response:
+    import httpx  # noqa: PLC0415 - kept off the import path of gate and report
+
     path = httpx.URL(url).path
     try:
         response = await api.http.request(method, url, headers=api.headers, json=payload)

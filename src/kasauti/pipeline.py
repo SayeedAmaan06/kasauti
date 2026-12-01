@@ -30,7 +30,7 @@ from kasauti.perturb.invariance import merge_invariance, score_invariance
 from kasauti.protocols import Check, Pack, Target
 from kasauti.runner import CACHE_MISS, run_suite
 from kasauti.targets.factory import open_target
-from kasauti.targets.proc import resolve_executable
+from kasauti.targets.which import resolve_executable
 from kasauti.wiring import (
     ClientPool,
     SuiteCases,

@@ -15,9 +15,10 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from kasauti import aggregate
+from kasauti import aggregate, run_index
+from kasauti.compare_judge import LEVEL, judge_scale, maybe_correct
 from kasauti.head_losses import errored_in_head_only
-from kasauti.judge.calibration import corrected, judge_can_block
+from kasauti.judge.blocking import judge_can_block
 from kasauti.models import (
     LOWER_IS_BETTER,
     Calibration,
@@ -28,14 +29,12 @@ from kasauti.models import (
     RunManifest,
     RunResult,
 )
-from kasauti.stats.correction import corrected_change, youden
+from kasauti.run_index import RunIndex
 from kasauti.stats.paired import Paired, paired_change
 from kasauti.stats.power import diffs_detectable_drop
 
 # The detectable drop is the smallest true drop caught this often.
 DETECT_POWER = 0.8
-# Interval level used for the calibration widening, matching the paired_* defaults.
-LEVEL = 0.95
 # The skipped_reason of every metric when there is no base run to compare against.
 NO_BASE_REASON = "no base run"
 # Start of the note naming safety-tier cases present in base and absent from head.
@@ -60,6 +59,9 @@ class _Context:
     gate: GateSpec
     # Gated tolerance per metric (max_drop, or max_rise for cost and latency), at least 0.
     limits: Mapping[str, float]
+    # Each run's quality results grouped by metric, built once per ``compare`` call.
+    base_index: RunIndex
+    head_index: RunIndex
 
 
 @dataclass(frozen=True)
@@ -90,9 +92,15 @@ def compare(base: RunResult | None, head: RunResult, gate: GateSpec) -> Comparis
     if base is not None and not base.outputs and not base.scores:
         base = None
     other = base or RunResult(manifest=head.manifest, outputs=[], scores=[])
-    ctx = _Context(clusters={**other.clusters, **head.clusters}, gate=gate, limits=_limits(gate))
+    ctx = _Context(
+        clusters={**other.clusters, **head.clusters},
+        gate=gate,
+        limits=_limits(gate),
+        base_index=run_index.build_index(other),
+        head_index=run_index.build_index(head),
+    )
     notes: list[str] = [] if base else [f"comparison skipped: {NO_BASE_REASON}"]
-    metrics = sorted(aggregate.quality_metrics(other) | aggregate.quality_metrics(head))
+    metrics = sorted(ctx.base_index.metrics | ctx.head_index.metrics)
     drafts: list[_Draft] = []
     for metric in [*metrics, *aggregate.DERIVED_METRICS]:
         draft = _compare_metric(metric, base, head, ctx, notes)
@@ -153,17 +161,6 @@ def detect_threshold(gate: GateSpec, family_size: int) -> float:
     return 1.0 - (1.0 - gate.p_threshold) / max(1, family_size)
 
 
-def judge_scale(cal: Calibration | None) -> float:
-    """``1 / J`` for a calibration that can correct judge scores, else 1.0.
-
-    A corrected change is the raw one times this factor, so the gate's tolerance on a
-    corrected metric is ``limit / scale`` in raw units.
-    """
-    if cal is None or youden(cal) <= 0 or min(cal.n0, cal.n1) < 1:
-        return 1.0
-    return 1.0 / youden(cal)
-
-
 def planned_detectable_drop(
     n: int,
     discordance: float,
@@ -203,8 +200,12 @@ def _compare_metric(
     metric: str, base: RunResult | None, head: RunResult, ctx: _Context, notes: list[str]
 ) -> _Draft | None:
     judge = metric in head.manifest.judge_metrics
-    head_cases = aggregate.case_values(head, metric, judge=judge)
-    base_cases = aggregate.case_values(base, metric, judge=judge) if base is not None else {}
+    head_cases = aggregate.case_values(head, metric, judge=judge, index=ctx.head_index)
+    base_cases = (
+        aggregate.case_values(base, metric, judge=judge, index=ctx.base_index)
+        if base is not None
+        else {}
+    )
     if not head_cases:
         if base_cases:
             notes.append(f"{metric}: no usable result in head; not compared")
@@ -216,8 +217,8 @@ def _compare_metric(
     reason = _override_reason(metric, base, head, raw)
     if reason is not None:
         raw = raw.model_copy(update={"skipped_reason": reason})
-    d, scale = _maybe_correct(raw, head, (len(base_side.units), len(head_side.units)), notes)
-    d = d.model_copy(update=_reliability(metric, head, notes))
+    d, scale = maybe_correct(raw, head, (len(base_side.units), len(head_side.units)), notes)
+    d = d.model_copy(update=_reliability(metric, head, ctx.head_index, notes))
     return _Draft(delta=d, kind=kind, pairing=pairing, scale=scale)
 
 
@@ -232,12 +233,14 @@ def _override_reason(
     return None
 
 
-def _reliability(metric: str, head: RunResult, notes: list[str]) -> dict[str, float | None]:
+def _reliability(
+    metric: str, head: RunResult, index: RunIndex, notes: list[str]
+) -> dict[str, float | None]:
     if metric in LOWER_IS_BETTER:
         return {"pass_k": None, "consistency": None}
     trials = head.manifest.trials
-    pass_k, consistency = aggregate.reliability(head, metric, trials)
-    excluded = aggregate.reliability_excluded(head, metric, trials)
+    pass_k, consistency = aggregate.reliability(head, metric, trials, index=index)
+    excluded = aggregate.reliability_excluded(head, metric, trials, index=index)
     if excluded:
         notes.append(
             f"{metric}: pass_k and consistency leave out {excluded} case(s) with an errored trial"
@@ -344,54 +347,3 @@ def _with_detectable(draft: _Draft, ctx: _Context, threshold: float) -> MetricDe
             power=DETECT_POWER,
         )
     return d.model_copy(update={"detectable_drop": drop})
-
-
-# --------------------------------------------------------------------------
-# Judge correction
-# --------------------------------------------------------------------------
-
-
-def _usable_calibration(d: MetricDelta, head: RunResult, notes: list[str]) -> Calibration | None:
-    manifest = head.manifest
-    cal = manifest.calibrations.get(d.metric)
-    if d.metric not in manifest.judge_metrics or cal is None:
-        return None
-    current = cal.rubric_hash == manifest.rubric_hashes.get(d.metric) and cal.model == (
-        manifest.models.get(f"judge:{d.metric}")
-    )
-    if not current:
-        notes.append(f"{d.metric}: calibration is for another rubric or judge; reported raw")
-        return None
-    if youden(cal) <= 0 or min(cal.n0, cal.n1) < 1:
-        notes.append(f"{d.metric}: judge calibration cannot correct scores; reported raw")
-        return None
-    return cal
-
-
-def _maybe_correct(
-    d: MetricDelta, head: RunResult, units: tuple[int, int], notes: list[str]
-) -> tuple[MetricDelta, float]:
-    """Bias-correct a calibrated judge metric; returns it and the factor on the change.
-
-    Levels go through ``corrected`` with ``n`` equal to each side's unit count; the
-    change and its interval go through ``stats.correction.corrected_change`` (scaled by
-    ``1 / J`` and widened for the uncertainty in ``J``). ``p_worse`` is unchanged
-    (dividing by a positive ``J`` keeps every sign), so it does not include the
-    calibration uncertainty; ``gate.decide`` therefore also asks the corrected interval
-    to exclude zero before it fails one. The corrected levels cover each run's own
-    units, so ``head - base`` need not equal the paired ``delta``.
-    """
-    cal = _usable_calibration(d, head, notes)
-    if cal is None:
-        return d, 1.0
-    change, low, high = corrected_change(d.delta, d.low, d.high, cal, LEVEL)
-    base_units, head_units = units
-    update: dict[str, object] = {
-        "base": corrected(d.base, base_units, cal)[0] if base_units else d.base,
-        "head": corrected(d.head, head_units, cal)[0],
-        "delta": change,
-        "low": low,
-        "high": high,
-        "corrected": True,
-    }
-    return d.model_copy(update=update), judge_scale(cal)

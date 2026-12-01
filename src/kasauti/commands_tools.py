@@ -4,16 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
 from kasauti import aggregate, commands_suite
 from kasauti.commands_base import guarded
-from kasauti.compare import DETECT_POWER, judge_scale, planned_detectable_drop
+from kasauti.compare import DETECT_POWER, planned_detectable_drop
+from kasauti.compare_judge import judge_scale
 from kasauti.config import ConfigError, check_config, load_config
 from kasauti.files import CliError, read_run
-from kasauti.judge.check import JudgeCheck
+from kasauti.judge.lookup import judge_checks
 from kasauti.loader import CaseFileError
 from kasauti.manifest import calibration_matches
 from kasauti.models import (
@@ -39,6 +40,9 @@ from kasauti.wiring import (
     resolve,
     unchecked_safety,
 )
+
+if TYPE_CHECKING:
+    from kasauti.judge.check import JudgeCheck
 
 ConfigOpt = Annotated[Path, typer.Option("--config", help="Path to kasauti.yaml.")]
 DEFAULT_CONFIG = Path("kasauti.yaml")
@@ -80,10 +84,6 @@ def init(
 # --------------------------------------------------------------------------
 # validate
 # --------------------------------------------------------------------------
-
-
-def judge_checks(checks: list[Check]) -> list[JudgeCheck]:
-    return [c for c in checks if isinstance(c, JudgeCheck)]
 
 
 def _judge_problems(checks: list[Check]) -> list[str]:

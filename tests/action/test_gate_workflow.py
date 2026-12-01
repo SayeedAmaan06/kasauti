@@ -434,6 +434,15 @@ def _check(gate: dict[str, Any], tmp_path: Path, env: dict[str, str], before: st
     return run_script(script, cwd=tmp_path, env={**env, "KASAUTI_ENV_BEFORE": before})
 
 
+CLEAN_ENV = {"PLAIN": "1"}
+
+
+@pytest.fixture(scope="module")
+def clean_snapshot(gate: dict[str, Any], tmp_path_factory: pytest.TempPathFactory) -> str:
+    """The recording step's snapshot of ``CLEAN_ENV``: the same for every parameter below."""
+    return _snapshot(gate, tmp_path_factory.mktemp("clean-snapshot"), CLEAN_ENV)
+
+
 @needs_bash
 @pytest.mark.parametrize(
     "name",
@@ -460,13 +469,11 @@ def _check(gate: dict[str, Any], tmp_path: Path, env: dict[str, str], before: st
     ],
 )
 def test_environment_check_refuses_a_name_setup_added(
-    gate: dict[str, Any], tmp_path: Path, name: str
+    gate: dict[str, Any], tmp_path: Path, clean_snapshot: str, name: str
 ) -> None:
-    clean = {"PLAIN": "1"}
-    before = _snapshot(gate, tmp_path, clean)
     # An empty value still counts as set; a real path would make the loader load it here.
     value = "" if name.startswith(("LD_", "DYLD_")) else "x"
-    done = _check(gate, tmp_path, {**clean, name: value}, before)
+    done = _check(gate, tmp_path, {**CLEAN_ENV, name: value}, clean_snapshot)
     assert done.returncode == 2, done.stdout + done.stderr
     assert name in done.stdout
     assert "::error" in done.stdout

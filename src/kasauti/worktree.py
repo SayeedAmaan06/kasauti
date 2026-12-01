@@ -17,7 +17,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from kasauti.targets.proc import resolve_executable
+from kasauti.targets.which import resolve_executable
 
 logger = logging.getLogger("kasauti.worktree")
 
