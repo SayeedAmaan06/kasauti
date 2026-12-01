@@ -7,24 +7,32 @@ Usage::
 
 The surface is: every contract model's field names, types and whether each is
 required; every protocol's members and signatures; the public constants and type
-aliases in ``kasauti.models``; the ``kasauti.otel`` names; and ``kasauti.__version__``.
+aliases in ``kasauti.models``; the ``kasauti.otel`` names; the signature of every
+documented public function (``FUNCTIONS``); every command of the command line with
+its option names, defaults and whether each is required; and ``kasauti.__version__``.
 A change to the surface must come with a higher ``kasauti.__version__``.
+
+Annotations are read as written in the source (every module uses postponed
+annotations) and normalised, so the lock is the same on Python 3.11, 3.12 and 3.13.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
 import inspect
 import json
 import re
 import sys
 import types
 import typing
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
+import typer.main
+
 import kasauti
-from kasauti import models, otel, protocols
+from kasauti import cli, models, otel, protocols
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK_PATH = ROOT / "docs" / "public-api.lock.json"
@@ -34,7 +42,60 @@ CONSTANTS = ("SCHEMA_VERSION", "COST_METRIC", "LATENCY_METRIC", "LOWER_IS_BETTER
 CONSTANTS_EXIT = ("EXIT_OK", "EXIT_FAIL", "EXIT_ERROR")
 ALIASES = ("Tier", "Split", "Status", "MetricKind", "TargetType", "TraceKind")
 OTEL_NAMES = ("OTEL_GENAI_SEMCONV_VERSION", "OTEL_GENAI_SCHEMA_URL", "to_otel")
-_MODULE_PREFIX = re.compile(r"\b(?:typing|kasauti\.models|datetime)\.")
+# The documented public functions ("Exported names" in docs/public-api.md), as module:name.
+FUNCTIONS = (
+    "kasauti.config:load_config",
+    "kasauti.config:check_config",
+    "kasauti.loader:load_cases",
+    "kasauti.loader:cases_hash",
+    "kasauti.loader:fingerprint",
+    "kasauti.targets.factory:make_target",
+    "kasauti.targets.factory:open_target",
+    "kasauti.runner:run_suite",
+    "kasauti.cache:cache_key",
+    "kasauti.checks.registry:build_check",
+    "kasauti.checks.scoring:score_outputs",
+    "kasauti.checks.text:normalize_text",
+    "kasauti.checks.items:assign",
+    "kasauti.checks.confidence:calibration_error",
+    "kasauti.checks.confidence:debiased_calibration_error",
+    "kasauti.judge.rubric:load_rubric",
+    "kasauti.judge.rubric:rubric_hash",
+    "kasauti.judge.labels:load_labels",
+    "kasauti.judge.calibration:calibrate",
+    "kasauti.judge.calibration:corrected",
+    "kasauti.judge.calibration:judge_can_block",
+    "kasauti.judge.calibration:youden_interval",
+    "kasauti.judge.calibration:describe",
+    "kasauti.judge.calibration:load_calibration",
+    "kasauti.judge.calibration:save_calibration",
+    "kasauti.stats.intervals:wilson",
+    "kasauti.stats.paired:paired_binary",
+    "kasauti.stats.paired:paired_graded",
+    "kasauti.stats.power:detectable_drop",
+    "kasauti.stats.reliability:pass_k",
+    "kasauti.stats.multiple:holm_reject",
+    "kasauti.compare:compare",
+    "kasauti.gate:decide",
+    "kasauti.report.markdown:render_markdown",
+    "kasauti.report.json_report:render_json",
+    "kasauti.github:upsert_comment",
+    "kasauti.github:write_step_summary",
+    "kasauti.perturb.generate:generate",
+    "kasauti.perturb.invariance:score_invariance",
+    "kasauti.pipeline:run_once",
+    "kasauti.pipeline:run_ci",
+    "kasauti.audit.runner:audit",
+    "kasauti.packs.registry:load_packs",
+    "kasauti.packs.registry:get_pack",
+    "kasauti.models:check_schema_version",
+    "kasauti.models:check_target_url",
+)
+_MODULE_PREFIX = re.compile(
+    r"\b(?:typing|typing_extensions|collections\.abc|kasauti\.models|datetime|pathlib)\."
+)
+_OPTIONAL = re.compile(r"\bOptional\[([^\[\]]+)\]")
+_UNSET_TYPES = frozenset({"Sentinel", "_Unset", "UnsetType"})
 
 
 def type_name(annotation: Any) -> str:
@@ -106,10 +167,93 @@ def _otel_surface() -> dict[str, str]:
     return out
 
 
+def _default_text(value: Any) -> str | None:
+    """A default value as text that is the same on every OS and Python version."""
+    if value is inspect.Parameter.empty:
+        return None
+    if type(value).__name__ in _UNSET_TYPES:  # click 8.2+ marks an unset default this way
+        return repr(None)
+    if isinstance(value, PurePath):
+        return repr(value.as_posix())
+    if isinstance(value, set | frozenset):  # set order follows the hash seed
+        return repr(sorted(value, key=repr))
+    if inspect.isfunction(value) or inspect.isbuiltin(value) or inspect.isclass(value):
+        return f"{value.__module__}.{value.__qualname__}"
+    text = repr(value)
+    if " at 0x" in text:
+        raise ValueError(f"default {text} has no stable text; give its type a __repr__")
+    return text
+
+
+def annotation_text(annotation: Any) -> str | None:
+    """An annotation as normalised text: no module prefixes, ``X | None`` unions, one spacing."""
+    if annotation is inspect.Parameter.empty:
+        return None
+    text = annotation if isinstance(annotation, str) else type_name(annotation)
+    text = _MODULE_PREFIX.sub("", text)
+    text = _OPTIONAL.sub(r"\1 | None", text)
+    return " ".join(text.replace(" ,", ",").split())
+
+
+def signature_of(func: Any) -> dict[str, Any]:
+    """Parameters (kind, annotation, default) and return annotation of one function."""
+    sig = inspect.signature(func, eval_str=False)
+    written = [p.annotation for p in sig.parameters.values()] + [sig.return_annotation]
+    evaluated = [a for a in written if a is not inspect.Parameter.empty and not isinstance(a, str)]
+    if evaluated:
+        # str() of a typing object differs between Python versions: the lock would drift.
+        raise ValueError(f"{func.__module__}.{func.__qualname__}: use postponed annotations")
+    return {
+        "async": inspect.iscoroutinefunction(func),
+        "parameters": [
+            {
+                "name": p.name,
+                "kind": p.kind.name,
+                "annotation": annotation_text(p.annotation),
+                "default": _default_text(p.default),
+            }
+            for p in sig.parameters.values()
+        ],
+        "returns": annotation_text(sig.return_annotation),
+    }
+
+
+def _functions_surface() -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for dotted in FUNCTIONS:
+        module, _, name = dotted.partition(":")
+        out[f"{module}.{name}"] = signature_of(getattr(importlib.import_module(module), name))
+    return out
+
+
+def _cli_params(command: Any) -> dict[str, Any]:
+    return {
+        "/".join([*param.opts, *param.secondary_opts]): {
+            "default": None if param.required else _default_text(param.default),
+            "required": bool(param.required),
+        }
+        for param in command.params
+    }
+
+
+def cli_surface() -> dict[str, Any]:
+    """Every command and its options, read from the Typer app in ``kasauti.cli``."""
+    out: dict[str, Any] = {}
+    stack: list[tuple[str, Any]] = [("kasauti", typer.main.get_command(cli.app))]
+    while stack:
+        path, command = stack.pop()
+        out[path] = _cli_params(command)
+        subcommands = getattr(command, "commands", {})
+        stack += [(f"{path} {name}", sub) for name, sub in subcommands.items()]
+    return dict(sorted(out.items()))
+
+
 def compute_surface() -> dict[str, Any]:
     """The public surface of the installed ``kasauti``, as plain JSON data."""
     return {
+        "cli": cli_surface(),
         "constants": _constants_surface(),
+        "functions": _functions_surface(),
         "models": _models_surface(),
         "otel": _otel_surface(),
         "protocols": _protocols_surface(),

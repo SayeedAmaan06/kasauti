@@ -8,11 +8,16 @@ its fence:
   directory holding the files it names, and build every check it lists.
 - ``<!-- kasauti-doc: fragment -->``: suite keys to add to an existing suite. Merged
   onto a minimal suite, it must validate as a ``SuiteConfig`` and build its checks.
+  ``test_adopt_walkthrough.py`` also merges the ``docs/adopt.md`` fragments onto the
+  pack template the page starts from.
 - ``<!-- kasauti-doc: workflow -->``: the caller workflow, which must be the one in
-  ``docs/ci.md`` word for word.
+  ``docs/ci.md`` word for word, except for the suite name.
+- ``<!-- kasauti-doc: case -->``, ``rubric`` and ``labels``: a case line, a rubric and a
+  labels file, each of which must load with the loader Kasauti uses for it.
 
 Every ``kasauti <command>`` in a code span or block must be in the frozen command
-list in ``AGENTS.md`` with only the flags listed there. Check names (``check:`` keys,
+list in ``AGENTS.md``, with only flags the command line in ``kasauti.cli`` accepts for
+it. No ``run:`` line may start with a bare ``python``. Check names (``check:`` keys,
 the ``Check`` column of a table, "`name` check" in prose) and perturbation operators
 (``--ops``, ``ops:``, the ``Operators`` column, "`name` operator") must exist in the
 registries. No doc may hold a string shaped like a PAN or a GSTIN.
@@ -20,6 +25,7 @@ registries. No doc may hold a string shaped like a PAN or a GSTIN.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -32,12 +38,15 @@ import yaml
 
 from kasauti.checks.registry import CHECKS, build_check
 from kasauti.checks.trace import PRESETS
-from kasauti.config import check_config
-from kasauti.models import CheckSpec, KasautiConfig, SuiteConfig
+from kasauti.config import check_config, load_config
+from kasauti.judge.labels import load_labels
+from kasauti.judge.rubric import load_rubric
+from kasauti.models import Case, CheckSpec, SuiteConfig
 from kasauti.packs.registry import load_packs
 from kasauti.perturb.model_ops import MODEL_OPERATORS
 from kasauti.perturb.operators import OPERATORS
 from kasauti.protocols import Check
+from kasauti.wiring import JUDGE, ClientPool, judge_class
 
 ROOT = Path(__file__).resolve().parents[2]
 ADOPT = ROOT / "docs" / "adopt.md"
@@ -51,7 +60,7 @@ DOCS = [ADOPT, INDEX, *NOTES.values()]
 DOC_IDS = [p.relative_to(ROOT).as_posix() for p in DOCS]
 
 MARKER = re.compile(r"<!--\s*kasauti-doc:\s*([a-z-]+)\s*-->")
-MARKERS = frozenset({"full-config", "fragment", "workflow"})
+MARKERS = frozenset({"full-config", "fragment", "workflow", "case", "rubric", "labels"})
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 COMMAND = re.compile(r"(?<![\w./\-\[])kasauti ([a-z]+)(?: (calibrate))?\b([^`\n]*)")
 FLAG = re.compile(r"(?<![\w-])(--[a-z][a-z-]*)")
@@ -128,7 +137,12 @@ def pack_checks() -> dict[str, type[Check]]:
 
 @cache
 def known_checks() -> frozenset[str]:
-    return frozenset(CHECKS) | frozenset(pack_checks())
+    return frozenset(CHECKS) | frozenset(pack_checks()) | {JUDGE}
+
+
+def judge_extra(root: Path) -> dict[str, type[Check]]:
+    """The ``judge`` check as ``kasauti validate`` builds it: no API key needed."""
+    return {JUDGE: judge_class(root, None, ClientPool())}
 
 
 @cache
@@ -182,7 +196,32 @@ def frozen_commands() -> dict[str, frozenset[str]]:
     assert "`kasauti run` and `kasauti ci` take `--cache-dir DIR`" in text
     for name in ("run", "ci"):
         commands[name] = commands[name] | {"--cache-dir"}
-    return commands
+    cli = cli_options()
+    return {name: flags | cli.get(name, frozenset()) for name, flags in commands.items()}
+
+
+@cache
+def cli_options() -> dict[str, frozenset[str]]:
+    """Command (``judge calibrate`` as one) to every option ``kasauti.cli`` accepts."""
+    import typer.main
+
+    from kasauti.cli import app
+
+    found: dict[str, frozenset[str]] = {}
+    stack: list[tuple[str, Any]] = [("", typer.main.get_command(app))]
+    while stack:
+        path, command = stack.pop()
+        opts = {o for p in command.params for o in (*p.opts, *p.secondary_opts)}
+        found[path] = frozenset(o for o in opts if o.startswith("--"))
+        stack += [(f"{path} {n}".strip(), c) for n, c in getattr(command, "commands", {}).items()]
+    return found
+
+
+def test_every_frozen_command_exists_in_the_cli() -> None:
+    cli = cli_options()
+    for name in frozen_commands():
+        assert name in cli, f"AGENTS.md freezes 'kasauti {name}', which kasauti.cli lacks"
+    assert "--threshold" in frozen_commands()["judge calibrate"]
 
 
 def test_the_frozen_command_list_parses() -> None:
@@ -241,8 +280,10 @@ def _scaffold(suite: SuiteConfig, root: Path) -> None:
 @pytest.mark.parametrize("path", DOCS, ids=DOC_IDS)
 def test_full_configs_validate(path: Path, tmp_path: Path) -> None:
     for i, block in enumerate(b for b in fenced_blocks(path) if b.marker == "full-config"):
-        config = KasautiConfig.model_validate(yaml.safe_load(block.text))
         root = tmp_path / f"config{i}"
+        root.mkdir()
+        # load_config, not yaml.safe_load: it refuses a repeated key at any depth.
+        config = load_config(_write(root / "kasauti.yaml", block.text))
         for suite in config.suites:
             _scaffold(suite, root)
             build_all(suite, block.where)
@@ -267,7 +308,8 @@ def test_fragments_validate(path: Path) -> None:
         suite = SuiteConfig.model_validate({**BASE_SUITE, **data})
         packs = load_packs()
         extra = packs[suite.pack].checks() if suite.pack else pack_checks()
-        for spec in suite.checks:
+        # A judge reads its rubric file: test_adopt_walkthrough builds it beside the rubric.
+        for spec in (s for s in suite.checks if s.check != JUDGE):
             build_check(spec, extra=extra, root=ROOT)
         if suite.invariance is not None:
             for op in suite.invariance.ops:
@@ -279,11 +321,66 @@ def _ci_workflow() -> str:
     return text.split("```yaml\n", 1)[1].split("```", 1)[0]
 
 
+SUITE_INPUT = re.compile(r"with: \{suite: ([\w-]+)\}")
+
+
+def _full_config_suites(path: Path) -> set[str]:
+    names: set[str] = set()
+    for block in fenced_blocks(path):
+        if block.marker == "full-config":
+            names |= {s["name"] for s in yaml.safe_load(block.text)["suites"]}
+    return names
+
+
 @pytest.mark.parametrize("path", DOCS, ids=DOC_IDS)
 def test_workflow_blocks_are_the_one_in_ci_md(path: Path) -> None:
+    reference = _ci_workflow()
+    reference_suite = SUITE_INPUT.search(reference)
+    assert reference_suite is not None
     for block in fenced_blocks(path):
-        if block.marker == "workflow":
-            assert block.text == _ci_workflow(), f"{block.where}: differs from docs/ci.md"
+        if block.marker != "workflow":
+            continue
+        found = SUITE_INPUT.search(block.text)
+        assert found is not None, f"{block.where}: no 'with: {{suite: NAME}}' line"
+        assert found.group(1) in _full_config_suites(path), (
+            f"{block.where}: suite {found.group(1)!r} is not a suite this page builds"
+        )
+        same = reference.replace(reference_suite.group(0), found.group(0))
+        assert block.text == same, f"{block.where}: differs from docs/ci.md beyond the suite"
+
+
+@pytest.mark.parametrize("path", DOCS, ids=DOC_IDS)
+def test_no_run_line_uses_a_bare_python(path: Path) -> None:
+    for value, block in _yaml_values(path, "run"):
+        assert not re.match(r"(python3?|py)(\s|$)", value), (
+            f"{block.where}: write '{{python}}' instead of a bare python in {value!r}"
+        )
+
+
+def test_case_rubric_and_labels_blocks_load(tmp_path: Path) -> None:
+    seen = {"case": 0, "rubric": 0, "labels": 0}
+    for path in DOCS:
+        for i, block in enumerate(fenced_blocks(path)):
+            if block.marker not in seen:
+                continue
+            seen[block.marker] += 1
+            if block.marker == "case":
+                for line in block.text.splitlines():
+                    Case.model_validate(json.loads(line))
+            elif block.marker == "rubric":
+                load_rubric(_write(tmp_path / f"r{i}.yaml", block.text))
+            else:
+                suffix = ".jsonl" if block.lang == "jsonl" else ".csv"
+                labels = load_labels(_write(tmp_path / f"l{i}{suffix}", block.text))
+                assert {lab.human for lab in labels} == {True, False}, block.where
+    assert seen["case"] >= 1
+    assert seen["rubric"] >= 1
+    assert seen["labels"] >= 2
+
+
+def _write(path: Path, text: str) -> Path:
+    path.write_bytes(text.encode("utf-8"))
+    return path
 
 
 @pytest.mark.parametrize("path", DOCS, ids=DOC_IDS)

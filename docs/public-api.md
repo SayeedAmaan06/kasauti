@@ -48,7 +48,7 @@ check entry, where they become `params`.
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `type` | `command`, `http`, `python`, `openai` | required | Kind of target |
-| `run` | str | | Command line (`command`; required there) |
+| `run` | str | | Command line (`command`; required there). The token `{python}` is replaced by the interpreter running Kasauti |
 | `url` | str | | Endpoint (`http`, required) or OpenAI-compatible base URL (`openai`) |
 | `function` | str | | `module:function` (`python`; required there) |
 | `model` | str | | Model name (`openai`; required there) |
@@ -57,7 +57,7 @@ check entry, where they become `params`.
 | `env` | list of str | `[]` | Environment variables the target may see. Nothing else is passed |
 | `headers` | map of str | `{}` | HTTP headers; values may use `${NAME}` for an allowed variable |
 | `timeout_s` | float | `60` | Per-call timeout; must be above 0 |
-| `retries` | int | `1` | Retries after a failed call; 0 or more |
+| `retries` | int | `2` | Retries after a failed call; 0 or more |
 | `concurrency` | int | `4` | Calls in flight; 1 or more |
 
 ### Check (`CheckSpec`)
@@ -79,7 +79,7 @@ check entry, where they become `params`.
 | `on_inconclusive` | `warn` or `fail` | `warn` | What a weak-evidence drop does |
 | `seed` | int | `0` | Seed for posterior draws |
 | `draws` | int | `20000` | Posterior draws for binary metrics |
-| `p_threshold` | float | `0.95` | A drop blocks when P(head is worse) reaches this, after Holm |
+| `p_threshold` | float | `0.97` | A drop blocks when P(head is worse) reaches this, after Holm |
 | `min_shared_cases` | int | `20` | Below this many shared units the comparison rule is skipped |
 
 ### Metric gate (`MetricGate`)
@@ -95,14 +95,50 @@ check entry, where they become `params`.
 
 ## File formats
 
-All files are UTF-8 JSON or YAML. Each format has a JSON Schema in `schemas/`, generated
-from the models by `scripts/export_schemas.py`; a test fails when they drift.
+All files are UTF-8 JSON, JSON Lines, YAML or CSV. The config, case and run formats have a
+JSON Schema in `schemas/`, generated from the models by `scripts/export_schemas.py`; a test
+fails when they drift. A key repeated in one YAML mapping or one JSON object is an error
+that names both lines; it is never "last one wins".
 
 | File | Schema | Model | Versioned |
 | --- | --- | --- | --- |
 | `kasauti.yaml` | `schemas/kasauti.config.schema.json` | `KasautiConfig` | `schema_version` |
 | Cases, one JSON object per line (`.jsonl`) | `schemas/case.schema.json` | `Case` | by the config |
 | Run file (`run.json`) | `schemas/run.schema.json` | `RunResult` | `manifest.schema_version` |
+| Comparison file (`cmp.json`) | none | `kasauti.files.ComparisonFile` | `schema_version` |
+| Rubric (`rubric.yaml`) | none | `kasauti.judge.rubric.Rubric` | `version`, and the rubric hash |
+| Labels (`labels.csv` or `labels.jsonl`) | none | `kasauti.judge.labels.Label` | no |
+| Calibration (`calibration.json`) | none | `Calibration` | the rubric hash, model and threshold it records |
+
+### Rubric
+
+YAML with `name` (text), `version` (an integer or a quoted string; `1.10` unquoted is
+refused because YAML reads it as `1.1`) and `criteria`, a non-empty list of `id` (no
+spaces, unique) and `question` (a yes/no question). `kasauti.judge.rubric.rubric_hash`
+covers the rubric and the judge prompt, so editing either voids an old calibration.
+
+### Labels
+
+CSV with the header columns `id`, `output`, `human` and, optionally, `input`; every cell
+is text. A `.jsonl` (or `.ndjson`) file holds one object per line with the same keys;
+there `output` and `input` may be any JSON value and `human` must be a JSON boolean. In
+CSV, `human` is one of `yes`, `y`, `true`, `t`, `1` or `no`, `n`, `false`, `f`, `0`, in
+any case. Ids must be unique.
+
+### Calibration
+
+The JSON `kasauti judge calibrate` writes: `q1` (sensitivity) on `n1` positive labels,
+`q0` (specificity) on `n0` negative labels, `rubric_hash`, `model` and `threshold`. A
+judge-scored metric can block only when the calibration matches the check's rubric
+hash, model and threshold, has 50 labels in total and at least 25 of each class, and
+`q0 + q1 - 1` is 0.5 or more (`judge_can_block`).
+
+### Comparison file
+
+`cmp.json` holds `schema_version`, `suite`, `comparison` (a `Comparison`), `gate` (the
+suite's `GateSpec` at comparison time), `judge_blocking` (metric to whether its judge may
+block), `manifests` (`base` and `head`), `shortcut` and `extra_reasons`. A file with
+another `schema_version` is refused.
 
 ### Case line (`Case`)
 
@@ -138,21 +174,53 @@ attributes at the version in `kasauti.otel.OTEL_GENAI_SEMCONV_VERSION`.
 
 ## Exported names
 
-Import each name from the module that defines it; every `__init__.py` is empty.
-Names marked *planned* land in later waves and join the lock file when they exist.
+Import each name from the module that defines it; every `__init__.py` is empty. The lock
+file records the signature of every function below (parameters with their kinds and
+defaults, and the return annotation) and every command and option of the command line, so
+changing one needs a version bump.
 
 | Module | Names |
 | --- | --- |
 | `kasauti` | `__version__` |
-| `kasauti.models` | every model (`Case`, `TraceEvent`, `CaseOutput`, `CheckResult`, `CaseScore`, `Calibration`, `RunManifest`, `RunResult`, `MetricDelta`, `Comparison`, `Verdict`, `TargetSpec`, `CheckSpec`, `MetricGate`, `GateSpec`, `SuiteConfig`, `KasautiConfig`), the aliases `Tier`, `Split`, `Status`, `MetricKind`, `TargetType`, `TraceKind`, and `SCHEMA_VERSION`, `COST_METRIC`, `LATENCY_METRIC`, `LOWER_IS_BETTER`, `EXIT_OK`, `EXIT_FAIL`, `EXIT_ERROR`, `UnsupportedSchemaVersion`, `check_schema_version` |
+| `kasauti.models` | every model (`Case`, `TraceEvent`, `CaseOutput`, `CheckResult`, `CaseScore`, `Calibration`, `RunManifest`, `RunResult`, `MetricDelta`, `Comparison`, `Verdict`, `TargetSpec`, `CheckSpec`, `MetricGate`, `GateSpec`, `InvarianceSpec`, `SuiteConfig`, `KasautiConfig`), the aliases `Tier`, `Split`, `Status`, `MetricKind`, `TargetType`, `TraceKind`, and `SCHEMA_VERSION`, `COST_METRIC`, `LATENCY_METRIC`, `LOWER_IS_BETTER`, `INVARIANCE_METRIC`, `EXIT_OK`, `EXIT_FAIL`, `EXIT_ERROR`, `UnsupportedSchemaVersion`, `check_schema_version`, `check_target_url` |
 | `kasauti.protocols` | `Target`, `Check`, `ModelClient`, `Perturbation`, `Mutator`, `Pack` |
 | `kasauti.otel` | `to_otel`, `OTEL_GENAI_SEMCONV_VERSION`, `OTEL_GENAI_SCHEMA_URL` |
-| `kasauti.config` | `load_config` (planned) |
-| `kasauti.loader` | `load_cases`, `cases_hash`, `fingerprint` (planned) |
-| `kasauti.checks.registry` | `build_check`, `CHECKS` (planned) |
-| `kasauti.judge.calibration` | `calibrate`, `corrected`, `judge_can_block` (planned) |
-| `kasauti.compare` / `kasauti.gate` | `compare` / `decide` (planned) |
-| `kasauti.cli` | `app` (planned) |
+| `kasauti.config` | `load_config`, `check_config`, `ConfigError` |
+| `kasauti.loader` | `load_cases`, `cases_hash`, `fingerprint`, `CaseFileError`, `UnsafeGlobError` |
+| `kasauti.targets.factory` | `make_target`, `open_target` |
+| `kasauti.runner` | `run_suite` |
+| `kasauti.cache` | `Cache`, `cache_key`, `CacheDirError`, `CacheTrackingError` |
+| `kasauti.checks.registry` | `build_check`, `CHECKS` |
+| `kasauti.checks.scoring` | `score_outputs` |
+| `kasauti.checks.text` | `normalize_text` |
+| `kasauti.checks.items` | `assign` |
+| `kasauti.checks.confidence` | `calibration_error`, `debiased_calibration_error`: helper functions over a run's confidences, not metrics |
+| `kasauti.clients.openai_compat` | `OpenAICompatClient` |
+| `kasauti.judge.rubric` | `Rubric`, `Criterion`, `load_rubric`, `rubric_hash`, `RubricFileError` |
+| `kasauti.judge.check` | `JudgeCheck` |
+| `kasauti.judge.labels` | `Label`, `LabelFileError`, `load_labels` |
+| `kasauti.judge.calibration` | `calibrate`, `corrected`, `judge_can_block`, `youden_interval`, `describe`, `load_calibration`, `save_calibration`, `CalibrationError`, `CalibrationFileError` |
+| `kasauti.stats.intervals` | `wilson` |
+| `kasauti.stats.paired` | `Paired`, `paired_binary`, `paired_graded` |
+| `kasauti.stats.power` | `detectable_drop` |
+| `kasauti.stats.reliability` | `pass_k` |
+| `kasauti.stats.multiple` | `holm_reject` |
+| `kasauti.compare` | `compare` |
+| `kasauti.gate` | `decide` |
+| `kasauti.report.markdown` | `render_markdown` |
+| `kasauti.report.json_report` | `render_json` |
+| `kasauti.github` | `upsert_comment`, `write_step_summary` |
+| `kasauti.perturb.generate` | `generate` |
+| `kasauti.perturb.invariance` | `score_invariance` |
+| `kasauti.perturb.operators` | `OPERATORS` |
+| `kasauti.pipeline` | `run_once`, `run_ci` |
+| `kasauti.audit.runner` | `audit` |
+| `kasauti.audit.mutators` | `MUTATORS` |
+| `kasauti.audit.null_targets` | `NULL_TARGETS` |
+| `kasauti.packs.registry` | `load_packs`, `get_pack` |
+| `kasauti.packs.<name>.pack` | `PACK`, where `<name>` is a built-in pack: agent, classification, extraction or generation |
+| `kasauti.files` | `ComparisonFile` |
+| `kasauti.cli` | `app` |
 | Entry point group | `kasauti.packs`: third-party packs implement `Pack` |
 
 ## CLI flags

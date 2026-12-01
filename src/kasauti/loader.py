@@ -33,9 +33,34 @@ def _validation_summary(err: ValidationError) -> str:
     return "; ".join(parts)
 
 
+class _DuplicateKey(ValueError):
+    def __init__(self, key: str) -> None:
+        super().__init__(key)
+        self.key = key
+
+
+def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """``object_pairs_hook`` that refuses a repeated key instead of keeping the last value."""
+    out: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in out:
+            raise _DuplicateKey(key)
+        out[key] = value
+    return out
+
+
+def _duplicate_message(key: str) -> str:
+    # Name only keys that are case field names: any other key may be case data.
+    if key in Case.model_fields:
+        return f"duplicate key {key!r} in a JSON object of the line"
+    return "duplicate key inside a JSON object; each key may appear once"
+
+
 def _parse_line(path: Path, lineno: int, line: str) -> Case:
     try:
-        data: Any = json.loads(line)
+        data: Any = json.loads(line, object_pairs_hook=_unique_pairs)
+    except _DuplicateKey as err:
+        raise CaseFileError(f"{path}:{lineno}: {_duplicate_message(err.key)}") from None
     except json.JSONDecodeError as err:
         raise CaseFileError(f"{path}:{lineno}: invalid JSON: {err.msg}") from None
     except RecursionError:
