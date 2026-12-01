@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import difflib
 import logging
+import re
 from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Any
@@ -274,7 +275,22 @@ def _fingerprint_problems(suite: SuiteConfig, root: Path) -> list[str]:
     return problems
 
 
-_SECRET_MARKERS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
+_SECRET_WORDS = frozenset(
+    {"KEY", "KEYS", "TOKEN", "SECRET", "SECRETS", "PASSWORD", "PASSWORDS", "PASSWD", "PWD"}
+    | {"CREDENTIAL", "CREDENTIALS"}
+)
+_SECRET_SUFFIXES = ("KEY", "TOKEN", "SECRET", "PASSWORD")
+
+
+def _looks_like_a_secret(name: str) -> bool:
+    """True for names such as API_KEY or GITHUB_TOKEN; false for MAX_OUTPUT_TOKENS.
+
+    The name is read word by word, so a setting that merely counts tokens is not
+    mistaken for a credential.
+    """
+    upper = name.upper()
+    words = [word for word in re.split(r"[^A-Z0-9]+", upper) if word]
+    return any(word in _SECRET_WORDS for word in words) or upper.endswith(_SECRET_SUFFIXES)
 
 
 def _fingerprint_env_problems(suite: SuiteConfig) -> list[str]:
@@ -282,7 +298,7 @@ def _fingerprint_env_problems(suite: SuiteConfig) -> list[str]:
         f"fingerprint_env {name!r} looks like a secret; its value would enter the "
         "fingerprint, so list only non-secret settings"
         for name in suite.fingerprint_env
-        if any(marker in name.upper() for marker in _SECRET_MARKERS)
+        if _looks_like_a_secret(name)
     ]
 
 

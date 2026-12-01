@@ -236,3 +236,28 @@ def test_unchecked_safety_cases_lists_only_safety_cases_no_check_applies_to() ->
     ]
     assert unchecked_safety_cases(cases, [_TagCheck("pii")]) == ["s2"]
     assert unchecked_safety_cases(cases, []) == ["s1", "s2"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "EXTRACTION_MAX_OUTPUT_TOKENS",
+        "MAX_TOKENS",
+        "TOKENS_PER_CALL",
+        "KEYBOARD_LAYOUT",
+        "MODEL_NAME",
+    ],
+)
+def test_a_setting_that_only_mentions_tokens_is_not_a_secret(tmp_path: Path, name: str) -> None:
+    from kasauti.config import _looks_like_a_secret
+
+    assert _looks_like_a_secret(name) is False
+
+
+@pytest.mark.parametrize(
+    "name", ["GEMINI_API_KEY", "GITHUB_TOKEN", "DB_PASSWORD", "OPENAIKEY", "api_keys", "MY_SECRET"]
+)
+def test_credential_names_are_still_recognised(name: str) -> None:
+    from kasauti.config import _looks_like_a_secret
+
+    assert _looks_like_a_secret(name) is True

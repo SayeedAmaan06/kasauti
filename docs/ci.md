@@ -49,6 +49,18 @@ example `pip install -r requirements.txt`). The workflow checks out the Action a
 commit you called it at; set `kasauti-ref` and `kasauti-repository` only if you run a fork
 of Kasauti.
 
+**The base side needs your target's dependencies too.** The gate checks the base commit
+out into its own directory under `$RUNNER_TEMP` and runs the target there. `setup-command`
+runs once, in your checkout, so what it installs there (a `node_modules` directory, a
+local virtual environment) is not in the base directory. A Python target is unaffected
+when its dependencies are installed into the environment Kasauti runs in. For a Node
+target, make the packages resolvable from the base directory as well, for example by
+linking `node_modules` into `$RUNNER_TEMP` at the end of `setup-command`
+(`ln -s "$PWD/node_modules" "$RUNNER_TEMP/node_modules"`), and start the target with
+`node --import tsx ...` rather than `npx`, which can try to download a missing package.
+The base side then runs on the head's installed packages: a dependency bump is not
+compared, only your own code is.
+
 The workflow has one output, `verdict` (`pass`, `warn`, `fail` or `error`), from the
 pull-request job. A `warn` leaves the job green; the gate step also prints it as a warning
 annotation, and a caller job can read `needs.kasauti.outputs.verdict` to act on it.
