@@ -188,6 +188,8 @@ class Comparison(Model):
     # Safety cases whose head output errored, so nothing could be checked. The gate
     # treats any entry as `error`: an unverified safety case never passes quietly.
     safety_unchecked: list[str] = Field(default_factory=list)
+    # Safety-tier cases present in base and absent from head. The gate warns on any entry.
+    safety_removed: list[str] = Field(default_factory=list)
     error_rate: float = 0
     notes: list[str] = Field(default_factory=list)
 

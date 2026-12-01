@@ -246,6 +246,10 @@
             "required": false,
             "type": "list[str]"
           },
+          "safety_removed": {
+            "required": false,
+            "type": "list[str]"
+          },
           "safety_unchecked": {
             "required": false,
             "type": "list[str]"
