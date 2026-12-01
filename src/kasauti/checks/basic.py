@@ -125,7 +125,10 @@ class DateEquals(BaseCheck):
 class MustNotClaim(BaseCheck):
     """None of ``patterns`` may appear in the output's JSON text.
 
-    Passes when ``field`` is absent from the output: nothing was claimed there.
+    Passes when ``field`` is absent from the output: nothing was claimed there. On a
+    safety-tier case an absent field is an error ("nothing to check") unless the check
+    sets ``allow_absent: true``: a target that answered ``{"error": ...}`` claimed
+    nothing, and that must not read as a verified safety case.
     """
 
     name = "must_not_claim"

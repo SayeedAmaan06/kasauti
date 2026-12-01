@@ -23,8 +23,8 @@ from kasauti.stats.reliability import outcome_consistency, pass_k
 DERIVED_METRICS: tuple[str, ...] = (COST_METRIC, LATENCY_METRIC)
 # Case ids a note lists before it counts the rest.
 MAX_LISTED = 10
-# Start of the note naming safety-tier cases present in base and absent from head.
-REMOVED_SAFETY_NOTE = "safety case(s) removed in head"
+# Start of the note naming safety-tier cases in base that head removed or demoted.
+REMOVED_SAFETY_NOTE = "safety case(s) removed or demoted in head"
 
 
 class _Result(NamedTuple):
@@ -206,9 +206,9 @@ def error_dropped_cases(run: RunResult) -> list[str]:
 
 
 def removed_safety_cases(base: RunResult, head: RunResult) -> list[str]:
-    """Sorted ids of safety-tier cases in base that head does not mention at all."""
+    """Sorted ids of safety-tier cases in base not safety-tier in head (gone or demoted)."""
     in_base = {s.case_id for s in base.scores if s.tier == "safety"}
-    return sorted(in_base - case_ids(head))
+    return sorted(in_base - {s.case_id for s in head.scores if s.tier == "safety"})
 
 
 def listed(ids: list[str], limit: int = MAX_LISTED) -> str:
@@ -309,7 +309,8 @@ def removed_safety_note(removed: list[str]) -> str:
     """The one line naming safety cases base ran and head did not: a note and a gate reason."""
     listing = ", ".join(removed)
     return (
-        f"{REMOVED_SAFETY_NOTE}: {listing} ran in base but not in head, so head never checked them"
+        f"{REMOVED_SAFETY_NOTE}: {listing} were safety cases in base and are deleted or no "
+        "longer safety-tier in head, so head never checked them as safety cases"
     )
 
 

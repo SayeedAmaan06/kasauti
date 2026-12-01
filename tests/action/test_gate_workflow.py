@@ -134,8 +134,17 @@ def test_secrets_reach_only_the_steps_that_call_models(gate: dict[str, Any]) -> 
                 }
 
 
+def _code_jobs(gate: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Jobs that check out and run the caller's code; the rest may hold no secret at all."""
+    jobs = dict(gate["jobs"])
+    refusal = jobs.pop("unsupported-event")
+    assert "secrets." not in yaml.safe_dump(refusal)
+    assert all("uses" not in step for step in refusal["steps"])
+    return jobs
+
+
 def test_extra_secrets_are_exported_after_the_setup_command(gate: dict[str, Any]) -> None:
-    for job in gate["jobs"].values():
+    for job in _code_jobs(gate).values():
         names = [s.get("name", "") for s in job["steps"]]
         setup = next(i for i, n in enumerate(names) if n.startswith("Install what the target"))
         export = names.index("Export extra secrets")
@@ -378,7 +387,7 @@ def _ids(job: dict[str, Any]) -> list[str]:
 
 
 def test_setup_command_is_fenced_by_an_environment_check(gate: dict[str, Any]) -> None:
-    for name, job in gate["jobs"].items():
+    for name, job in _code_jobs(gate).items():
         ids = _ids(job)
         steps = job["steps"]
         setup = ids.index("setup")

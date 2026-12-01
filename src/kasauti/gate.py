@@ -13,7 +13,9 @@ safety-tier case present in base and absent from head (``Comparison.safety_remov
 warns. ``min_pass_k`` and
 ``min_consistency`` are floors outside the step-down; with one trial they only warn.
 When no gated comparison rule could be applied (no base run, or every one skipped) the
-first reason says so. Each reason appears once.
+first reason says so, and a gate with at least one such rule warns instead of passing. Cases
+scored in base whose every head trial errored (``Comparison.errored_in_head_only``) warn,
+so a crash under ``max_error_rate`` is never a quiet pass. Each reason appears once.
 Reasons name the metric and its numbers, never case inputs or outputs.
 """
 
@@ -23,7 +25,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from kasauti.aggregate import removed_safety_note
+from kasauti.aggregate import listed, removed_safety_note
 from kasauti.compare import NO_BASE_REASON
 from kasauti.models import (
     EXIT_ERROR,
@@ -39,6 +41,11 @@ from kasauti.models import (
 from kasauti.stats.multiple import holm_reject
 
 Severity = Literal["fail", "warn", "info"]
+# The warn reason when the gate has a comparison rule and none of them could be applied.
+SKIPPED_WARNING = (
+    "no max_drop or max_rise rule could be applied, so this change is not shown to be "
+    "safe to merge; floors and safety still apply"
+)
 _JUDGE_CAP = " (capped at warn: its judge is not calibrated to block)"
 
 
@@ -76,11 +83,27 @@ def decide(
     findings = [_Finding("fail", f"safety: {failure}") for failure in cmp.safety_failures]
     if cmp.safety_removed:
         findings.append(_Finding("warn", removed_safety_note(cmp.safety_removed)))
+    if cmp.errored_in_head_only:
+        findings.append(_Finding("warn", _head_only_errors(cmp.errored_in_head_only)))
     summary = _skip_summary(by_metric, gate)
     findings += _rule_findings(by_metric, gate)
     findings += _drop_findings(by_metric, gate, quiet=summary is not None)
+    if summary is not None and _has_comparison_rule(gate):
+        # A comparison rule that never ran is not evidence of no change: never a quiet pass.
+        findings.append(_Finding("warn", SKIPPED_WARNING))
     blocking = judge_blocking or {}
     return _verdict([_cap(f, blocking) for f in findings], _pass_reason(gate), summary)
+
+
+def _head_only_errors(ids: list[str]) -> str:
+    return (
+        f"errors: {len(ids)} case(s) scored in base errored on every head trial and left "
+        f"the comparison: {listed(ids)}"
+    )
+
+
+def _has_comparison_rule(gate: GateSpec) -> bool:
+    return any(_limit(name, rule) is not None for name, rule in gate.metrics.items())
 
 
 def _pass_reason(gate: GateSpec) -> str:
