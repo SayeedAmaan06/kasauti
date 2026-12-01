@@ -35,7 +35,7 @@ dependencies = [
 [project.optional-dependencies]
 image = ["Pillow>=10.3"]
 # Exact pin on purpose: see docs/decisions. Install with --require-hashes.
-litellm = ["litellm==1.110.4"]
+litellm = ["litellm==1.111.0"]
 
 [project.scripts]
 kasauti = "kasauti.cli:app"
