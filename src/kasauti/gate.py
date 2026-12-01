@@ -6,8 +6,14 @@ rule (``max_drop`` / ``max_rise``) is judged as a family: a Holm step-down over 
 gated metric with such a rule that was not skipped, with ``p = 1 - p_worse`` and
 ``alpha = 1 - gate.p_threshold``. The ``cost_usd`` and ``latency_ms`` ``max_rise``
 rules are members of that family too. Safety, ``min``, ``max`` and the error rule sit
-outside it. A gated metric with no head results fails. Reasons name the metric and its
-numbers, never case inputs or outputs.
+outside it. A gated metric with no head results fails. A judge-corrected metric fails
+on a drop only when its corrected interval also lies wholly on the worse side of zero,
+because ``p_worse`` does not include the calibration uncertainty; otherwise it warns. A
+safety-tier case present in base and absent from head warns. ``min_pass_k`` and
+``min_consistency`` are floors outside the step-down; with one trial they only warn.
+When no gated comparison rule could be applied (no base run, or every one skipped) the
+first reason says so. Each reason appears once.
+Reasons name the metric and its numbers, never case inputs or outputs.
 """
 
 from __future__ import annotations
@@ -16,6 +22,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from kasauti.compare import NO_BASE_REASON, REMOVED_SAFETY_NOTE
 from kasauti.models import (
     EXIT_ERROR,
     EXIT_FAIL,
@@ -65,13 +72,35 @@ def decide(
         return Verdict(status="error", reasons=[reason], exit_code=EXIT_ERROR)
     by_metric = {d.metric: d for d in cmp.deltas}
     findings = [_Finding("fail", f"safety: {failure}") for failure in cmp.safety_failures]
+    findings += [_Finding("warn", n) for n in cmp.notes if n.startswith(REMOVED_SAFETY_NOTE)]
+    summary = _skip_summary(by_metric, gate)
     findings += _rule_findings(by_metric, gate)
-    findings += _drop_findings(by_metric, gate)
+    findings += _drop_findings(by_metric, gate, quiet=summary is not None)
     blocking = judge_blocking or {}
-    pass_reason = (
-        "every gated metric is within its limits" if gate.metrics else "no metric is gated"
-    )
-    return _verdict([_cap(f, blocking) for f in findings], pass_reason)
+    return _verdict([_cap(f, blocking) for f in findings], _pass_reason(gate), summary)
+
+
+def _pass_reason(gate: GateSpec) -> str:
+    return "every gated metric is within its limits" if gate.metrics else "no metric is gated"
+
+
+def _skip_summary(by_metric: Mapping[str, MetricDelta], gate: GateSpec) -> str | None:
+    """``comparison skipped: <why>`` when no gated comparison rule could be applied.
+
+    That is when there is no base run, or when every gated metric with a comparison rule
+    was skipped (under ``min_shared_cases``, for instance). Each reason appears once.
+    """
+    if any(d.skipped_reason == NO_BASE_REASON for d in by_metric.values()):
+        return f"comparison skipped: {NO_BASE_REASON}"
+    gated = [
+        by_metric[name]
+        for name, rule in sorted(gate.metrics.items())
+        if name in by_metric and _limit(name, rule) is not None
+    ]
+    reasons = [d.skipped_reason for d in gated if d.skipped_reason is not None]
+    if not gated or len(reasons) < len(gated):
+        return None
+    return "comparison skipped: " + "; ".join(dict.fromkeys(reasons))
 
 
 def _cap(finding: _Finding, judge_blocking: Mapping[str, bool]) -> _Finding:
@@ -82,17 +111,24 @@ def _cap(finding: _Finding, judge_blocking: Mapping[str, bool]) -> _Finding:
     return _Finding("warn", finding.text + _JUDGE_CAP, finding.metric)
 
 
-def _verdict(findings: list[_Finding], pass_reason: str) -> Verdict:
+def _verdict(findings: list[_Finding], pass_reason: str, summary: str | None) -> Verdict:
+    """The verdict of the strongest severity, each reason text emitted once.
+
+    A skip ``summary`` comes first whatever the status, since floors and safety still
+    applied; on a pass it replaces the "within its limits" line.
+    """
+
     def texts(severity: Severity) -> list[str]:
-        return [f.text for f in findings if f.severity == severity]
+        return list(dict.fromkeys(f.text for f in findings if f.severity == severity))
 
     fails, warns, infos = texts("fail"), texts("warn"), texts("info")
+    lead = [summary] if summary else []
     if fails:
-        return Verdict(status="fail", reasons=fails + warns + infos, exit_code=EXIT_FAIL)
+        return Verdict(status="fail", reasons=lead + fails + warns + infos, exit_code=EXIT_FAIL)
     if warns:
-        return Verdict(status="warn", reasons=warns + infos, exit_code=EXIT_OK)
-    reasons = [pass_reason, *infos]
-    return Verdict(status="pass", reasons=reasons, exit_code=EXIT_OK)
+        return Verdict(status="warn", reasons=lead + warns + infos, exit_code=EXIT_OK)
+    first = f"{summary}; floors and safety still apply" if summary else pass_reason
+    return Verdict(status="pass", reasons=[first, *infos], exit_code=EXIT_OK)
 
 
 # --------------------------------------------------------------------------
@@ -116,6 +152,29 @@ def _rule_findings(by_metric: Mapping[str, MetricDelta], gate: GateSpec) -> list
         if rule.max is not None and d.head > rule.max:
             text = f"{name}: head {d.head:.4g} is over max {rule.max:g} (base {d.base:.4g})"
             findings.append(_Finding("fail", text, name))
+        findings += _reliability_findings(d, rule)
+    return findings
+
+
+def _reliability_findings(d: MetricDelta, rule: MetricGate) -> list[_Finding]:
+    """``min_pass_k`` and ``min_consistency``: floors on head, outside the Holm family."""
+    findings: list[_Finding] = []
+    floors = [
+        ("pass_k", "min_pass_k", rule.min_pass_k, d.pass_k),
+        ("consistency", "min_consistency", rule.min_consistency, d.consistency),
+    ]
+    for label, key, floor, value in floors:
+        if floor is None:
+            continue
+        if value is None:
+            text = (
+                f"{d.metric}: {key} {floor:g} is not checked: {label} needs trials above 1 "
+                "and at least one case with every trial usable"
+            )
+            findings.append(_Finding("warn", text, d.metric))
+        elif value < floor:
+            text = f"{d.metric}: {label} {value:.4g} is under {key} {floor:g}"
+            findings.append(_Finding("fail", text, d.metric))
     return findings
 
 
@@ -139,7 +198,10 @@ def _limit(name: str, rule: MetricGate) -> float | None:
     return rule.max_rise if name in LOWER_IS_BETTER else rule.max_drop
 
 
-def _drop_findings(by_metric: Mapping[str, MetricDelta], gate: GateSpec) -> list[_Finding]:
+def _drop_findings(
+    by_metric: Mapping[str, MetricDelta], gate: GateSpec, *, quiet: bool = False
+) -> list[_Finding]:
+    """Holm step-down findings; ``quiet`` leaves out per-metric skip lines (summarised)."""
     findings: list[_Finding] = []
     family: list[tuple[MetricDelta, float]] = []
     for name, rule in sorted(gate.metrics.items()):
@@ -147,9 +209,9 @@ def _drop_findings(by_metric: Mapping[str, MetricDelta], gate: GateSpec) -> list
         if d is None or limit is None:
             continue
         if d.skipped_reason is not None:
-            findings.append(
-                _Finding("info", f"{name}: comparison rule skipped: {d.skipped_reason}")
-            )
+            if not quiet:
+                text = f"{name}: comparison rule skipped: {d.skipped_reason}"
+                findings.append(_Finding("info", text))
             continue
         family.append((d, limit))
     alpha = 1.0 - gate.p_threshold
@@ -177,6 +239,8 @@ def _judge_change(
     evidence = f"P(head is worse at all) {d.p_worse:.3f}"
     if survives:
         text = f"{head}, and the evidence that head is worse is strong: {evidence} survives {holm}"
+        if d.corrected:
+            return _corrected_finding(d, text, rising=rising, gate=gate)
         return _Finding("fail", text, d.metric)
     severity: Severity = "fail" if gate.on_inconclusive == "fail" else "warn"
     tail = "; on_inconclusive is fail" if severity == "fail" else ""
@@ -185,6 +249,28 @@ def _judge_change(
         f"survive {holm}{tail}"
     )
     return _Finding(severity, text, d.metric)
+
+
+def _corrected_finding(d: MetricDelta, text: str, *, rising: bool, gate: GateSpec) -> _Finding:
+    """A judge-corrected drop fails only when its corrected interval excludes zero.
+
+    The interval was widened for the calibration noise but ``p_worse`` was not, so the
+    probability alone overstates the evidence for a corrected metric.
+    """
+    caveat = "; this probability does not include calibration uncertainty"
+    if rising:
+        wholly_worse = d.low is not None and d.low > 0.0
+    else:
+        wholly_worse = d.high is not None and d.high < 0.0
+    if wholly_worse:
+        return _Finding("fail", f"{text}{caveat}, and the corrected interval excludes 0", d.metric)
+    # The evidence is inconclusive once calibration noise is counted: same severity as a
+    # drop whose evidence did not survive, so stronger evidence never gives a milder verdict.
+    severity: Severity = "fail" if gate.on_inconclusive == "fail" else "warn"
+    tail = f"{caveat}, and the calibration-corrected interval reaches 0, so it is inconclusive"
+    if severity == "fail":
+        tail += "; on_inconclusive is fail"
+    return _Finding(severity, f"{text}{tail}", d.metric)
 
 
 def _interval(d: MetricDelta) -> str:

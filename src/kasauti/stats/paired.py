@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 
 from kasauti.stats._signflip import sign_flip_p_value
 from kasauti.stats._special import betainc, t_ppf
@@ -20,7 +21,9 @@ class Paired:
     ``delta`` is the point estimate and ``low`` and ``high`` bound the interval at the
     requested level. ``p_worse`` is the evidence that head is below base: a posterior
     probability for ``paired_binary``, and one minus a one-sided permutation p-value for
-    ``paired_graded``. In both, the gate reads ``1 - p_worse`` as a p-value.
+    ``paired_graded``. In both, the gate reads ``1 - p_worse`` as a p-value. The gate
+    reports ``paired_change``'s ``delta`` (the raw mean difference); ``paired_binary``'s
+    own ``delta`` is the posterior median, which is shrunk toward zero.
     """
 
     delta: float
@@ -183,3 +186,44 @@ def paired_graded(
     mean, low, high = _t_interval(diffs, level)
     p_value = sign_flip_p_value(diffs, random.Random(seed), flips)  # noqa: S311
     return Paired(delta=mean, low=low, high=high, p_worse=1.0 - p_value)
+
+
+def binary_counts(base: Sequence[float], head: Sequence[float]) -> tuple[int, int, int, int]:
+    """``(n11, n10, n01, n00)`` of paired pass-or-fail values (1.0 pass, 0.0 fail)."""
+    pairs = list(zip(base, head, strict=True))
+    n11 = sum(b == 1.0 and h == 1.0 for b, h in pairs)
+    n10 = sum(b == 1.0 and h == 0.0 for b, h in pairs)
+    n01 = sum(b == 0.0 and h == 1.0 for b, h in pairs)
+    return n11, n10, n01, len(pairs) - n11 - n10 - n01
+
+
+def paired_change(
+    base: Sequence[float],
+    head: Sequence[float],
+    *,
+    binary: bool,
+    lower_is_better: bool = False,
+    draws: int = 20000,
+    seed: int = 0,
+    level: float = 0.95,
+) -> Paired:
+    """The paired comparison the gate reads, over non-empty matching unit values.
+
+    ``delta`` is the raw mean difference, head minus base, for binary and graded alike.
+    Binary values keep ``paired_binary``'s posterior interval and exact ``p_worse``.
+    Graded values use ``paired_graded``. When lower is better (cost, latency) a rise is
+    worse, so the differences are negated before the test and its lower tail is read
+    directly, never flipped afterwards: identical runs give ``p_worse`` 0.0 in both
+    directions. The interval is negated back to head minus base.
+    """
+    if not base:
+        raise ValueError("paired_change: needs at least one unit")
+    diffs = [h - b for b, h in zip(base, head, strict=True)]
+    raw = math.fsum(diffs) / len(diffs)
+    if binary:
+        stats = paired_binary(*binary_counts(base, head), draws=draws, seed=seed, level=level)
+        return replace(stats, delta=raw)
+    if lower_is_better:
+        rise = paired_graded([-d for d in diffs], level=level, seed=seed)
+        return Paired(delta=raw, low=-rise.high, high=-rise.low, p_worse=rise.p_worse)
+    return replace(paired_graded(diffs, level=level, seed=seed), delta=raw)
