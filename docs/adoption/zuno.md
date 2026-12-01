@@ -98,6 +98,7 @@ suites:
         says_name:
           min: 0.95       # placeholder: set from the first baseline run
           max_drop: 0.05  # placeholder: no tighter than `kasauti power` reports
+          min_consistency: 0.9  # placeholder: share of probes whose trials all agree
         no_name_leak:
           min: 1.0
         latency_ms:
@@ -108,7 +109,8 @@ suites:
 `trials: 3` because a chat model is usually sampled above temperature 0, and v0.1's
 `openai` target sends no temperature: the endpoint's default applies. Read `pass^k` and
 consistency beside the means: an identity reply that holds on one trial in three is not
-stable.
+stable. `min_consistency` on `says_name` gates that directly; `min_pass_k` is the stricter
+floor (every trial passes) once the baseline shows what the checkpoint reaches.
 
 ## First metrics to gate
 
@@ -148,6 +150,6 @@ other probe.
   endpoint's default.
 - **Benchmarks.** lm-eval result files wait for the beta. Until then the gate covers the
   identity suite only, not general quality.
-- **Which model writes `language_switch` variants.** The frozen `kasauti perturb` flags do
-  not name a model, so how a model-backed operator gets one is settled by the CLI, not
-  this note.
+- **Which model writes `language_switch` variants.** `kasauti perturb` takes it as
+  `--model`, with `--base-url` and the key in `--api-key-env`. The operator sends the full
+  probe to that model, so pick one allowed to see the probes.
