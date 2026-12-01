@@ -29,6 +29,19 @@ On a pull request this runs the suite on the base and head commits and upserts o
 comment. On a push to `main` it runs the dev and holdout splits and writes the gap to the
 job summary. Pull requests never load holdout cases.
 
+The workflow supports two events: `pull_request`, and `push` to `refs/heads/main`. On any
+other event (`merge_group`, `workflow_dispatch`, `schedule`, a push to another branch) its
+`unsupported-event` job fails with an error naming the event, so a caller never gets a
+green run in which nothing was gated. Trigger the caller workflow on those two events only.
+
+A suite with no holdout cases is not a failure on `main`: `kasauti run --split holdout`
+exits 2 with `no cases ran: this suite has no holdout cases`, and the holdout job prints
+that as a notice and skips the gap table. The base checkout is held to the same rules as head: a
+base config or cases file that exists but cannot be loaded, or a base `fingerprint` glob
+that matches no file, ends the job as `error`. A pull request that fixes such a problem
+on `main` therefore shows `error` until it merges. Any other `kasauti run` failure, including
+`no cases ran: suite '<name>' has no dev cases`, fails the job.
+
 Optional inputs: `config` (default `kasauti.yaml`), `trials`, `working-directory`,
 `python-version`, `show-inputs` (default false), `upload-artifacts` (see below) and
 `setup-command`, a shell command you trust that installs what your target needs (for

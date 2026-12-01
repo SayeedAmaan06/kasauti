@@ -138,7 +138,11 @@ The output cache and the "no behaviour files changed" shortcut are keyed on the
 fingerprint: the files named by the suite's `fingerprint` globs, the target settings and
 the suite name. A change to a file outside the `fingerprint` globs that alters behaviour
 (a helper module, a dependency) ends as "no behaviour files changed" and a pass with no
-target calls. List every file that affects the target's output.
+target calls. List every file that affects the target's output. A glob that matches no file is a config
+error in `kasauti run` and `kasauti ci`, and the shortcut also compares the source of a
+`python` target's module and of every `custom` check, and the rubric and calibration
+files, but it cannot see an imported helper or a dependency. A `python` target or `custom`
+check whose module is not a file under the config directory turns the shortcut off.
 
 ## Other measures
 

@@ -9,7 +9,9 @@ from kasauti.models import Comparison, Status, Verdict
 
 HEADLINES: dict[Status, str] = {
     "pass": "PASS: no blocking change found",
-    "warn": "WARN: a drop was seen but the evidence is weak; this does not block",
+    # A warn has many causes (weak evidence of a drop, a skipped comparison, a removed
+    # safety case, head-only crashes): the headline names none, the reasons say which.
+    "warn": "WARN: this does not block, but read the reasons below",
     "fail": "FAIL: this change blocks the merge",
     "error": "ERROR: too many errors to judge this change",
 }

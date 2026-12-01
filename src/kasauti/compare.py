@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from kasauti import aggregate
+from kasauti.head_losses import errored_in_head_only
 from kasauti.judge.calibration import corrected, judge_can_block
 from kasauti.models import (
     LOWER_IS_BETTER,
@@ -111,6 +112,7 @@ def compare(base: RunResult | None, head: RunResult, gate: GateSpec) -> Comparis
         safety_failures=failures,
         safety_unchecked=aggregate.safety_unchecked(head),
         safety_removed=aggregate.removed_safety_cases(base, head) if base else [],
+        errored_in_head_only=errored_in_head_only(base, head) if base else [],
         error_rate=max(rates),
         notes=notes + aggregate.run_notes(base, head) + safety_notes,
     )

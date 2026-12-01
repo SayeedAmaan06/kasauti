@@ -11,17 +11,22 @@ secrets) takes every rule from the base config: see :func:`kasauti.pipeline.plan
 
 from __future__ import annotations
 
-import asyncio
 import os
 import sys
-import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import IO, Any
 
 from kasauti.cache import Cache
+from kasauti.ci_child import (  # noqa: F401 - re-exported for callers and tests
+    CHILD_ERROR,
+    MAX_CHILD_STDERR_BYTES,
+    MAX_RELAYED_CHARS,
+)
+from kasauti.ci_child import relayed as _relayed
+from kasauti.ci_child import run_child as _run_child
+from kasauti.ci_child import run_child_async as _run_child_async  # noqa: F401
 from kasauti.commands_comment import post_comment, write_verdict_output
 from kasauti.commands_report import case_details, compare_runs, render_reports, shortcut_file
 from kasauti.config import ConfigError
@@ -39,15 +44,16 @@ from kasauti.manifest import behaviour_key, build_manifest, git_sha, suite_finge
 from kasauti.models import Case, RunResult, SuiteConfig, Verdict
 from kasauti.pipeline import RunOptions, open_cache, plan_run, run_plan
 from kasauti.report.text import render_text
-from kasauti.targets.child import CREATE_NEW_PROCESS_GROUP, Child
-from kasauti.targets.proc import kill_tree
-from kasauti.wiring import config_root, find_suite, load_project, load_suite_cases
+from kasauti.wiring import (
+    config_root,
+    find_suite,
+    load_project,
+    load_suite_cases,
+    require_matching_globs,
+)
 
 NO_CHANGE = "no behaviour files changed"
 TOKEN_ENV = "GITHUB_TOKEN"  # noqa: S105 - a variable name, not a secret
-CHILD_ERROR = "kasauti: error:"
-MAX_RELAYED_CHARS = 200
-MAX_BASE_REASON_CHARS = 40
 # The base run gets at most this long; a hung base target must not block CI forever.
 BASE_RUN_TIMEOUT_S = 6 * 3600.0
 # Held back from target code and the base child: the runner's credentials, and the
@@ -61,8 +67,6 @@ REPLAY_NOTE = (
     "replay run: the cases, checks, trials and gate rules come from base, not from this change"
 )
 OUTPUT_ENV = "GITHUB_OUTPUT"
-# Only the tail of the base child's stderr is kept: its own error line comes last.
-MAX_CHILD_STDERR_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -105,20 +109,25 @@ def _relative_config(config_path: Path) -> Path:
 
 
 def _load_side(config_path: Path, suite_name: str, *, required: bool) -> _Side:
+    """One side's suite and dev cases.
+
+    On the base side (``required=False``) only a missing config file or a missing suite
+    is "head only"; a base config or cases file that exists but cannot be read is an
+    error with its full reason, never a quiet head-only pass.
+    """
     root = config_root(config_path)
+    if not required and not config_path.is_file():
+        return _Side(None, root, [], f"the base checkout has no {config_path.name}")
     try:
-        if not required and not config_path.is_file():
-            return _Side(None, root, [], f"the base checkout has no {config_path.name}")
         config, _ = load_project(config_path)
+        if not required and suite_name not in {s.name for s in config.suites}:
+            return _Side(None, root, [], f"the base config has no suite named {suite_name!r}")
         suite = find_suite(config, suite_name)
         cases = load_suite_cases(suite, root, "dev").all
     except (ConfigError, CaseFileError, ValueError) as exc:
         if required:
             raise
-        first = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
-        # Short enough that the whole head-only reason fits the report's reason width.
-        first = first[:MAX_BASE_REASON_CHARS]
-        return _Side(None, root, [], f"the base suite could not be loaded ({first})")
+        raise CliError(f"the base config could not be loaded: {exc}") from None
     return _Side(suite, root, cases)
 
 
@@ -145,83 +154,6 @@ def _token_held_back() -> Iterator[str | None]:
 
 def _child_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not _held_back(k)}
-
-
-def _relayed(stderr: str) -> str | None:
-    """The child's last own error line, without control characters and capped."""
-    said = [line for line in stderr.splitlines() if line.startswith(CHILD_ERROR)]
-    if not said:
-        return None
-    text = "".join(ch for ch in said[-1].removeprefix(CHILD_ERROR) if ch.isprintable()).strip()
-    return text[:MAX_RELAYED_CHARS]
-
-
-def _tail(handle: IO[bytes]) -> str:
-    """The last ``MAX_CHILD_STDERR_BYTES`` of what the child wrote, decoded with replacement."""
-    size = handle.seek(0, os.SEEK_END)
-    handle.seek(max(0, size - MAX_CHILD_STDERR_BYTES))
-    return handle.read(MAX_CHILD_STDERR_BYTES).decode("utf-8", "replace")
-
-
-def _group_flags() -> dict[str, Any]:
-    """Start the child in its own process group, so ``kill_tree`` reaches its children."""
-    if sys.platform == "win32":
-        return {"creationflags": CREATE_NEW_PROCESS_GROUP}
-    return {"start_new_session": True}
-
-
-async def _run_child_async(
-    argv: list[str], cwd: Path, env: dict[str, str], timeout_s: float, err: IO[bytes]
-) -> int | None:
-    proc = await asyncio.create_subprocess_exec(
-        *argv,
-        cwd=str(cwd),
-        env=env,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=err,
-        **_group_flags(),
-    )
-    try:
-        return await asyncio.wait_for(proc.wait(), timeout_s)
-    except TimeoutError:
-        await _kill_child_tree(proc)
-        return None
-    except BaseException:
-        # Interrupted or cancelled: never leave the base run and its targets behind.
-        if proc.returncode is None:
-            await _kill_child_tree(proc)
-        raise
-
-
-async def _kill_child_tree(proc: asyncio.subprocess.Process) -> None:
-    child = Child(
-        pid=proc.pid,
-        stdout=asyncio.StreamReader(),
-        feed=_no_feed,
-        wait=proc.wait,
-        poll=lambda: proc.returncode,
-        kill=proc.kill,
-        close=lambda: None,
-    )
-    await kill_tree(child)
-
-
-async def _no_feed(_data: bytes) -> None:
-    return None
-
-
-def _run_child(
-    argv: list[str], cwd: Path, env: dict[str, str], timeout_s: float
-) -> tuple[int | None, str]:
-    """Run ``argv`` with no stdin; ``(exit code, stderr tail)``, or ``(None, "")`` on timeout.
-
-    On timeout the whole process tree is killed. Stderr goes to a temporary file and
-    only its tail is read back, so a chatty child costs bounded memory.
-    """
-    with tempfile.TemporaryFile() as err:
-        code = asyncio.run(_run_child_async(argv, cwd, env, timeout_s, err))
-        return (None, "") if code is None else (code, _tail(err))
 
 
 def _base_argv(
@@ -345,6 +277,7 @@ def _gate_runs(job: _Job) -> _Runs:
     head = _load_side(job.config_path, job.suite_name, required=True)
     if head.suite is None:  # required=True raises instead; this keeps the type narrow
         raise CliError(f"no suite named {job.suite_name!r}")
+    require_matching_globs(head.suite, head.root)
     base = _load_side(job.base_config, job.suite_name, required=False)
     cache = open_cache(head.root, job.opts.cache_dir)
     if _no_change(head, base):

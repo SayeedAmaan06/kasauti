@@ -69,6 +69,15 @@ First version. Where it differs from the build plan, see
   ([0017](docs/decisions/0017-holm-in-v0-1.md)).
 - Safety results never averaged; unchecked safety cases end as `error`, removed safety
   cases warn ([0022](docs/decisions/0022-unchecked-and-removed-safety-cases.md)).
+- No quiet passes ([0028](docs/decisions/0028-no-quiet-passes.md)): a fingerprint glob
+  that matches nothing is a config error; the shortcut key covers `python` target and
+  `custom` check sources, rubric and calibration files; a dirty tree without globs keys
+  the cache on its working-tree state; an unreadable base config is `error`; cases that
+  crash only in head, comparison rules that were all skipped, and safety cases demoted in
+  head warn; safety trace checks on an empty trace and `must_not_claim` on an absent
+  field are unchecked (`allow_empty_trace`, `allow_absent` opt out); `gate.yml` fails on
+  events it does not gate; `run` and `audit` with nothing to run exit 2; invariance cases
+  of missing sources are counted, and all of them missing is a config error.
 - Wilson intervals, `pass^k`, outcome consistency, and the detectable drop in every
   report and in `kasauti power`.
 
@@ -113,7 +122,7 @@ First version. Where it differs from the build plan, see
 - Gate simulation study (`python -m sim.study`) with results in `sim/results.md`.
 - `examples/invoice-extraction`: synthetic bills, committed cache, three planted faults.
 - `docs/adopt.md`, `docs/ci.md`, three adoption notes in `docs/adoption/`, a video
-  outline, and 27 decision records.
+  outline, and 28 decision records.
 
 ### Known limits
 

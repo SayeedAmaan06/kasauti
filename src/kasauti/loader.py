@@ -163,6 +163,15 @@ def expand_globs(globs: list[str], root: Path) -> dict[str, list[Path]]:
     return matches
 
 
+def unmatched_globs(globs: list[str], root: Path) -> list[str]:
+    """The globs that match no file under ``root``, in config order.
+
+    Raises ``UnsafeGlobError`` on an unsafe glob. A glob that matches nothing (a typo, a
+    moved directory) leaves the fingerprint blind to the files it was meant to cover.
+    """
+    return [pattern for pattern, found in expand_globs(globs, root).items() if not found]
+
+
 def fingerprint(globs: list[str], root: Path, env: dict[str, str]) -> str:
     """sha256 over the matched files (CRLF read as LF) and the ``env`` items.
 

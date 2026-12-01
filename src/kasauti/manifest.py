@@ -25,6 +25,7 @@ from kasauti.models import Calibration, Case, RunManifest, Split, SuiteConfig
 from kasauti.protocols import Check
 from kasauti.targets.proc import resolve_executable
 from kasauti.util import canonical_json, sha256_hex
+from kasauti.worktree import worktree_state
 
 logger = logging.getLogger("kasauti.manifest")
 
@@ -35,6 +36,8 @@ DIRTY_SUFFIX = "+dirty"
 OWN_FILES_PATHSPEC = ":(exclude).kasauti"
 _RUNTIME_ONLY = frozenset({"timeout_s", "retries", "concurrency"})
 _JUDGE = "judge"
+_CUSTOM = "custom"
+NOT_UNDER_ROOT = "not under the project root"
 
 
 def suite_fingerprint(suite: SuiteConfig, root: Path) -> str:
@@ -185,27 +188,66 @@ def static_rubric_hashes(suite: SuiteConfig, root: Path) -> dict[str, str]:
     return hashes
 
 
-def _calibration_digests(suite: SuiteConfig, root: Path) -> dict[str, str]:
-    """The judge calibration files' contents: they decide whether a judge may block."""
+def _judge_file_digests(suite: SuiteConfig, root: Path, param: str) -> dict[str, str]:
+    """The contents of each judge check's ``param`` file (``rubric`` or ``calibration``)."""
     return {
-        spec.metric_name: _file_digest(_param_file(root, spec.params.get("calibration")))
+        spec.metric_name: _file_digest(_param_file(root, spec.params.get(param)))
         for spec in suite.checks
         if spec.check == _JUDGE
     }
 
 
-def cache_fingerprint(suite: SuiteConfig, root: Path) -> str:
-    """The fingerprint that keys the output cache.
+def _module_digest(root: Path, ref: object) -> str:
+    """sha256 of the file a ``module:function`` reference loads from under ``root``.
+
+    A module that is not a file under ``root`` (installed code, a ``src/`` layout)
+    hashes as ``NOT_UNDER_ROOT``: its source cannot be compared.
+    """
+    if not isinstance(ref, str) or ":" not in ref:
+        return "absent"
+    base = root.joinpath(*ref.partition(":")[0].split("."))
+    for candidate in (base.with_suffix(".py"), base / "__init__.py"):
+        if candidate.is_file():
+            return _file_digest(candidate)
+    return NOT_UNDER_ROOT
+
+
+def code_digests(suite: SuiteConfig, root: Path) -> dict[str, str]:
+    """The source of a ``python`` target's module and of every ``custom`` check's module.
+
+    They run in the Kasauti process and decide results, whatever the globs say.
+    """
+    digests = {
+        f"custom:{index}": _module_digest(root, spec.params.get("function"))
+        for index, spec in enumerate(suite.checks)
+        if spec.check == _CUSTOM
+    }
+    if suite.target.type == "python":
+        digests["target"] = _module_digest(root, suite.target.function)
+    return digests
+
+
+def cache_fingerprint(suite: SuiteConfig, root: Path) -> str | None:
+    """The fingerprint that keys the output cache, or None when no safe key exists.
 
     With ``fingerprint`` globs it is the suite fingerprint. Without them nothing
     says which files decide behaviour, so the checkout itself (its git commit and
     location) joins the key: base and head never share outputs, and a later
-    commit never replays an earlier one's.
+    commit never replays an earlier one's. On a dirty tree the commit alone would
+    let every uncommitted edit share one key, so the working-tree state joins it
+    too; when that state cannot be hashed the result is None, and the run must not
+    use the cache.
     """
     base = suite_fingerprint(suite, root)
     if suite.fingerprint:
         return base
-    checkout = {"sha": git_sha(root), "root": str(root.resolve())}
+    sha = git_sha(root)
+    checkout = {"sha": sha, "root": str(root.resolve())}
+    if sha.endswith(DIRTY_SUFFIX):
+        state = worktree_state(root)
+        if state is None:
+            return None
+        checkout["state"] = state
     return sha256_hex(canonical_json({"fingerprint": base, "checkout": checkout}))
 
 
@@ -213,15 +255,25 @@ def behaviour_key(suite: SuiteConfig, root: Path, cases: list[Case]) -> str | No
     """A hash of everything the shortcut compares, or None when it cannot apply.
 
     None when the suite names no ``fingerprint`` globs: then nothing says which
-    files decide behaviour, so every pull request runs the suite.
+    files decide behaviour, so every pull request runs the suite. Beyond the globs it
+    covers what they cannot be trusted to: the source of a ``python`` target and of
+    every ``custom`` check, and the contents of every rubric and calibration file. Also
+    None when such a module is not a file under ``root``, since its source cannot be
+    compared. Modules those import are covered only by the globs.
     """
     if not suite.fingerprint:
+        return None
+    code = code_digests(suite, root)
+    if NOT_UNDER_ROOT in code.values():
+        # Code that runs in Kasauti but whose source cannot be found: never skip on it.
         return None
     payload = {
         "fingerprint": suite_fingerprint(suite, root),
         "cases": cases_hash(cases),
         "rubrics": static_rubric_hashes(suite, root),
-        "calibrations": _calibration_digests(suite, root),
+        "rubric_files": _judge_file_digests(suite, root, "rubric"),
+        "calibrations": _judge_file_digests(suite, root, "calibration"),
+        "code": code,
         "checks": [s.model_dump(mode="json") for s in suite.checks],
         "gate": suite.gate.model_dump(mode="json"),
         "invariance": None

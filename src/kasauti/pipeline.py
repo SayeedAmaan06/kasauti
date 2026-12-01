@@ -41,6 +41,7 @@ from kasauti.wiring import (
     load_project,
     load_suite_cases,
     missing_judge_keys,
+    require_matching_globs,
     unchecked_safety,
 )
 
@@ -182,14 +183,27 @@ def _checks_for(
     return checks
 
 
+def _cache_for(plan: RunPlan, opts: RunOptions) -> tuple[Cache | None, str]:
+    """The cache and its key, or no cache when no key can tell this tree's edits apart."""
+    fingerprint = cache_fingerprint(plan.suite, plan.behaviour_root)
+    if fingerprint is None:
+        logger.warning(
+            "the output cache is not used for this run: the tree has uncommitted changes, "
+            "the suite has no fingerprint globs, and the working-tree state could not be hashed"
+        )
+        return None, ""
+    return opts.cache or open_cache(plan.behaviour_root, opts.cache_dir), fingerprint
+
+
 async def _run_plan(plan: RunPlan, opts: RunOptions) -> RunResult:
     suite = plan.suite
+    require_matching_globs(suite, plan.behaviour_root)
     loaded = load_suite_cases(suite, plan.rules_root, opts.split)
     count = opts.trials if opts.trials is not None else suite.trials
     pool = ClientPool()
     try:
         checks = _checks_for(plan, loaded, pool, opts)
-        cache = opts.cache or open_cache(plan.behaviour_root, opts.cache_dir)
+        cache, fingerprint = _cache_for(plan, opts)
         async with _target_for(plan, opts.replay) as target:
             outputs = await run_suite(
                 suite,
@@ -199,7 +213,7 @@ async def _run_plan(plan: RunPlan, opts: RunOptions) -> RunResult:
                 concurrency=suite.target.concurrency,
                 cache=cache,
                 replay=opts.replay,
-                fingerprint=cache_fingerprint(suite, plan.behaviour_root),
+                fingerprint=fingerprint,
             )
         scores = await _score(suite, loaded, outputs, checks)
     finally:
