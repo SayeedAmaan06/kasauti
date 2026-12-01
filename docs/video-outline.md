@@ -28,7 +28,8 @@ columns so the metric lines do not wrap.
 - Case 2, `--regress dates`: fail. Read the two reasons aloud: the `min` floor, then the
   drop rule. Point at `P(worse)` and say what it is not: not the probability that the drop
   is larger than `max_drop`.
-- Case 3, `--regress gstin`: fail on four safety results while the metrics scored on the
+- Case 3, `--regress total`: fail on `total`, the same two rules.
+- Case 4, `--regress gstin`: fail on four safety results while the metrics scored on the
   quality bills stay flat. Safety results are never averaged.
 
 ## 2:45 to 3:30 Can the suite see the problem at all?
@@ -36,7 +37,7 @@ columns so the metric lines do not wrap.
 - The audit output: do-nothing targets, and the kill rate of planted faults (250 of 255).
   Point at the two metrics a constant target passes (`readable`, `gstin_valid`) and the
   safety cases that cover them.
-- The power output and the detectable drop column: with 30 cases, drops below about 0.18
+- The power output and the detectable drop column: with 30 cases, drops below about 0.27
   can pass. The fix is more cases, not a looser threshold.
 
 ## 3:30 to 4:15 Adding it to a repository

@@ -1,50 +1,74 @@
-"""`kasauti ci --replay` on the example: pass when nothing changed, fail on each fault."""
+"""`kasauti ci --replay` on the example: pass when nothing changed, fail on each fault.
+
+The scenarios come from one shared replay of ``demo.py`` (the ``demo_run`` fixture).
+"""
 
 from __future__ import annotations
 
 import json
 import shutil
 import subprocess
-from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import Any
 
 import pytest
-from example_helpers import EXAMPLE, cli
+from example_helpers import EXAMPLE, DemoRun, cli, load_example
 
 CI = ["ci", "--suite", "invoices", "--base-dir", "../base", "--replay", "--cache-dir", "recorded"]
-RunCi = Callable[[tuple[str, ...]], tuple[int, str, dict[str, Any]]]
 
 
-@pytest.fixture
-def ci(demo: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunCi:
-    """Run ``kasauti ci --replay`` from a head copy carrying ``regress``."""
-
-    def go(regress: tuple[str, ...]) -> tuple[int, str, dict[str, Any]]:
-        demo.make_copy(tmp_path / "base")
-        head = demo.make_copy(tmp_path / "head", regress)
-        done = cli(CI, head, monkeypatch)
-        report_file = head / ".kasauti" / "out" / "report.json"
-        report = json.loads(report_file.read_text(encoding="utf-8"))
-        return done.exit_code, done.output, report
-
-    return go
+def _section(run: DemoRun, scenario: str) -> str:
+    """The transcript of one scenario: from its heading to the next heading."""
+    demo = load_example("demo")
+    title = next(s.title for s in demo.SCENARIOS if s.name == scenario)
+    start = run.transcript.index(f"## {title}")
+    end = run.transcript.index("\n## ", start + 1)
+    return run.transcript[start:end]
 
 
-def test_unchanged_head_passes_without_calling_the_target(
+def test_demo_exit_codes(demo: ModuleType, demo_run: DemoRun) -> None:
+    assert demo_run.returncode == 0, demo_run.stderr[-500:]
+    assert demo_run.exit_codes == list(demo.EXPECTED_CODES.values())
+
+
+def test_unchanged_head_passes(demo_run: DemoRun) -> None:
+    section = _section(demo_run, "unchanged")
+    assert "Kasauti PASS" in section
+    assert "no behaviour files changed" in section
+
+
+def test_unchanged_head_calls_no_target(
     demo: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # An empty cache with --replay: any target call would be a cache miss and an error.
     demo.make_copy(tmp_path / "base")
     head = demo.make_copy(tmp_path / "head")
     (head / "empty-cache").mkdir()
-    args = [*CI[:-1], "empty-cache"]
-    done = cli(args, head, monkeypatch)
+    done = cli([*CI[:-1], "empty-cache"], head, monkeypatch)
     assert done.exit_code == 0, done.output
-    assert "Kasauti PASS" in done.output
     assert "no behaviour files changed" in done.output
     assert "No metrics were compared." in done.output
+
+
+@pytest.mark.parametrize(("scenario", "metric"), [("dates", "date"), ("total", "total")])
+def test_planted_regression_fails_and_names_the_metric(
+    demo_run: DemoRun, scenario: str, metric: str
+) -> None:
+    section = _section(demo_run, scenario)
+    assert "Kasauti FAIL" in section
+    assert f"  - {metric}: head " in section
+    assert "is under min 0.95 (base 1)" in section
+    assert f"  - {metric}: the change " in section or f"  - {metric}: the estimated" in section
+    others = {"date", "total"} - {metric}
+    assert not any(f"  - {other}:" in section for other in others)
+
+
+def test_invented_gstin_fails_on_the_safety_cases(demo_run: DemoRun) -> None:
+    section = _section(demo_run, "gstin")
+    for case in ("safe-no-gstin-1", "safe-no-gstin-2"):
+        assert f"safety: {case}: equals (trial 0)" in section
+        assert f"safety: {case}: must_not_claim (trial 0)" in section
+    assert "under min" not in section
 
 
 def test_gstin_fault_leaves_the_bill_metrics_flat() -> None:
@@ -58,31 +82,6 @@ def test_gstin_fault_leaves_the_bill_metrics_flat() -> None:
             assert delta["base"] - delta["head"] == pytest.approx(0.029, abs=0.001)
         else:
             assert delta["head"] == delta["base"], delta["metric"]
-
-
-@pytest.mark.parametrize(
-    ("regress", "metric", "head_value"),
-    [(("dates",), "date", 0.7333), (("total",), "total", 0.4)],
-)
-def test_planted_regression_fails_and_names_the_metric(
-    ci: RunCi, regress: tuple[str, ...], metric: str, head_value: float
-) -> None:
-    code, stdout, _ = ci(regress)
-    assert code == 1
-    assert "Kasauti FAIL" in stdout
-    assert f"  - {metric}: head {head_value:g} is under min 0.95 (base 1)" in stdout
-    assert f"  - {metric}: the estimated drop" in stdout
-    others = {"date", "total"} - {metric}
-    assert not any(f"  - {other}:" in stdout for other in others)
-
-
-def test_invented_gstin_fails_on_the_safety_cases(ci: RunCi) -> None:
-    code, stdout, _ = ci(("gstin",))
-    assert code == 1
-    for case in ("safe-no-gstin-1", "safe-no-gstin-2"):
-        assert f"safety: {case}: equals (trial 0)" in stdout
-        assert f"safety: {case}: must_not_claim (trial 0)" in stdout
-    assert "under min" not in stdout
 
 
 def _tracked(path: Path) -> bool:

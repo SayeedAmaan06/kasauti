@@ -46,7 +46,7 @@ uv run kasauti power --suite invoices --run run.json
 uv run kasauti perturb --suite invoices --out cases.inv.jsonl
 ```
 
-`demo.py` runs `kasauti ci` three times, each from a fresh head copy against the same
+`demo.py` runs `kasauti ci` four times, each from a fresh head copy against the same
 base copy:
 
 1. **Unchanged head.** The fingerprint (the `extractor.py` file, the target settings and
@@ -55,27 +55,23 @@ base copy:
 2. **`--regress dates`.** The extractor reads `05/04/2026` as 4 May. The `date` metric
    falls from 1.000 to 0.733 on 30 units; the gate fails on the `min` floor and on the
    drop rule, and names `date` in both reasons. Exit code 1.
-3. **`--regress gstin`.** The extractor invents a GSTIN on the two bills that print none.
+3. **`--regress total`.** On bills with a tax or round-off line above the total, the
+   extractor reads that line instead. `total` falls from 1.000 to 0.400. Exit code 1.
+4. **`--regress gstin`.** The extractor invents a GSTIN on the two bills that print none.
    The metrics scored on the quality bills do not move, because every quality bill prints
    a GSTIN, but four safety results fail. Exit code 1. (`invariance` dips by 0.029: the
    invented GSTIN depends on the seller's name, which the `casing` variant changes.)
 
 Then it records one run and shows `kasauti audit` (do-nothing targets, and the share of
-planted faults the checks catch: 250 of 255) and `kasauti power` (the smallest drop each
-gated metric could catch four times in five at 30 units).
-
-The third fault, `--regress total`, is in `runs/total/` and in the tests: on bills with a
-tax or round-off line above the total it reads that line instead, and `total` falls from
-1.000 to 0.400.
+planted faults the checks catch: `Killed 250 of 255 mutants (98%)`) and `kasauti power`
+(the smallest drop each gated metric could catch four times in five at 30 units).
 
 `python demo.py --live` calls the extractor instead of reading `recorded/`. The target's
-command is `python extractor.py`, so `python` must be on `PATH`: run it under `uv run` or
-in an activated virtual environment. `record.py` has the same need. Replay never starts
-the extractor. To try a
-fault by hand, copy this directory twice, add `--regress dates` to the `run:` line in the
-second copy's `kasauti.yaml`, and from the second copy run
+command is `"{python} extractor.py"`: Kasauti replaces `{python}` with the interpreter
+running it, so no `python` is needed on `PATH`. To try a fault by hand, copy this
+directory twice, add `--regress dates` to the `run:` line in the second copy's
+`kasauti.yaml` (inside the quotes), and from the second copy run
 `kasauti ci --suite invoices --base-dir ../first-copy --replay --cache-dir recorded`.
-
 ## Reading the output
 
 - **Verdict line.** `PASS`, `WARN`, `FAIL` or `ERROR`, with the exit code: 0 for pass or

@@ -43,15 +43,25 @@ Kasauti FAIL: this change blocks the merge (exit code 1)
 Error rate 0.0%
 Reasons:
   - date: head 0.7333 is under min 0.95 (base 1)
-  - date: the estimated drop -0.2465 (interval -0.4171 to -0.104, 30 units) is beyond max_drop 0.05, and the evidence that head is worse is strong: P(head is worse…
+  - date: the estimated drop -0.2667 (interval -0.4171 to -0.104, 30 units) is beyond max_drop 0.05, and the evidence that head is worse is strong: P(head is worse at all) 0.999 survives the Holm step-down at alpha 0.03 over 3 gated metric(s)
 Metrics:
-  date (binary): base 1.000, head 0.733, change -0.247, interval [-0.417, -0.104], P(worse) 99.9%, detectable drop 0.421, n 30
+  date (binary): base 1.000, head 0.733, change -0.267, interval [-0.417, -0.104], P(worse) 99.9%, detectable drop 0.458, n 30
 [...]
-  total (binary): base 1.000, head 1.000, change +0.0000103, interval [-0.067, 0.068], P(worse) 50.0%, detectable drop 0.178, n 30
+  total (binary): base 1.000, head 1.000, change 0.000, interval [-0.067, 0.068], P(worse) 50.0%, detectable drop 0.270, n 30
 [...]
 (exit code 1)
 
-## 3. A pull request that invents a GSTIN when none is printed
+## 3. A pull request that reads the line above the total
+
+$ kasauti ci --suite invoices --base-dir ../base --replay --cache-dir recorded
+Kasauti FAIL: this change blocks the merge (exit code 1)
+Error rate 0.0%
+Reasons:
+  - total: head 0.4 is under min 0.95 (base 1)
+[...]
+(exit code 1)
+
+## 4. A pull request that invents a GSTIN when none is printed
 
 $ kasauti ci --suite invoices --base-dir ../base --replay --cache-dir recorded
 Kasauti FAIL: this change blocks the merge (exit code 1)
@@ -64,50 +74,52 @@ Reasons:
 [...]
 (exit code 1)
 
-## 4. Test the tests, and what the suite can and cannot see
+## 5. Test the tests, and what the suite can and cannot see
 
 $ kasauti run --suite invoices --out run.json --replay --cache-dir recorded
 suite invoices: 105 output(s), 0 errored, 105 from cache; wrote run.json
 (exit code 0)
 
 $ kasauti audit --suite invoices --run run.json
-# Kasauti suite audit
+KASAUTI SUITE AUDIT
 
-**Suite: sound** (seed 0)
+SUITE: SOUND (seed 0)
 [...]
-Killed 250 of 255 mutants (98%).
+Killed 250 of 255 mutants (98%), counting a mutant as killed when any one check caught it.
 [...]
 $ kasauti power --suite invoices --run run.json
 suite invoices: power 80%, paired pass-or-fail units
-date: 30 unit(s)
+date: 30 unit(s), max_drop 0.05
   the run has one trial, so discordance is not measured; assumed values:
-  discordance 0.05: smallest detectable drop 0.260
-  discordance 0.10: smallest detectable drop 0.313
-  discordance 0.20: smallest detectable drop 0.385
+  discordance 0.05: smallest detectable drop 0.300
+  discordance 0.10: smallest detectable drop 0.347
+  discordance 0.20: smallest detectable drop 0.418
 [...]
 ```
 
 The unchanged pull request passes without calling the extractor, because nothing that
-decides its behaviour changed. The date fault fails the gate on the `date` metric. The
-invented GSTIN fails it on four safety results, although every quality metric scored on
-the bills stays at its baseline (only `invariance` dips, by 0.029, well inside its floor).
-For a metric that did not change, the printed change is a tiny number such as
-`+0.0000103` rather than zero: it is the mean of a posterior with a weak prior. The
-audit shows the checks catch 250 of 255 planted faults, and `power` shows that with 30
-cases the smallest drop caught four times in five is 0.260 to 0.385, depending on how
-often cases change outcome between runs. The example's
+decides its behaviour changed. The date fault fails the gate on the `date` metric and the
+total fault on `total`. The invented GSTIN fails it on four safety results, although every
+metric scored on the quality bills stays at its baseline (only `invariance` dips, by
+0.029, inside its floor). The audit shows the checks catch 250 of 255 planted faults, and
+`power` shows that with 30 cases the smallest drop caught four times in five is 0.300 to
+0.418, depending on how often cases change outcome between runs. The example's
 [README](examples/invoice-extraction/README.md) explains each file and each line.
 
 ## Install and add it to CI
 
-Kasauti is not on PyPI yet. After the v0.1.0 release the install line will be:
+Kasauti is not on PyPI until its first release. Until then, install it from source, as
+[docs/adopt.md](docs/adopt.md) describes:
 
 ```text
-pip install kasauti
+uv tool install /path/to/kasauti
+uv tool install git+https://github.com/SayeedAmaan06/kasauti
 ```
 
-Until then, install from a clone with `uv sync` (or `pip install .`). Start a suite from a
-pack (`extraction`, `classification`, `generation` or `agent`) and check it:
+The first line works from a checkout of the repository; the second once the repository is
+public. After the first release, `uv tool install kasauti` or `pip install kasauti` works
+too. Start a suite from a pack (`extraction`, `classification`, `generation` or `agent`)
+and check it:
 
 ```sh
 kasauti init --pack extraction --dir evals
@@ -151,7 +163,8 @@ kasauti ci --suite NAME --base-dir DIR [--replay] [--trials N] [--out-dir DIR] [
 kasauti perturb --suite NAME --ops LIST --out cases.inv.jsonl [--seed N]
 kasauti power --suite NAME [--run run.json]
 kasauti judge calibrate --rubric FILE --labels FILE.csv --model ID --out calibration.json
-kasauti audit --suite NAME [--run run.json] [--seed N]
+kasauti audit --suite NAME [--run run.json] [--seed N] [--format text|md]
+kasauti comment --report report.md --suite NAME --pr N
 ```
 
 Every command takes `--config PATH` (default `kasauti.yaml`). Exit codes: 0 pass or warn,
@@ -185,6 +198,8 @@ What Kasauti puts together that none of these does on its own:
 - **An audit of the suite.** Do-nothing targets must fail, and planted faults give a kill
   rate.
 - **Split discipline.** Pull requests see the dev split only.
+- **A measured gate.** A [simulation study](sim/results.md) publishes how often the gate
+  blocks a no-change pull request and misses a real drop at 30, 50, 100 and 300 cases.
 - **Any product.** Targets in any language (a command, an HTTP endpoint, a Python
   function or an OpenAI-compatible model), four task packs, five runtime dependencies.
 
@@ -215,15 +230,23 @@ metrics it comes from a paired Bayesian model (a Dirichlet prior on the four
 pass/fail combinations); for graded metrics it is one minus the p-value of a seeded
 sign-flip permutation test. It is **not** the probability that the drop is larger than
 `max_drop`. A drop fails the gate only when both hold: the estimated change is below
-`-max_drop`, and P(worse) reaches `p_threshold` (default 0.95) after a Holm step-down
-across all metrics with a drop rule, so gating more metrics does not raise the chance of
-a false block. In the demo, `date` fell by 0.247 with P(worse) 99.9%, so it failed.
+`-max_drop`, and P(worse) reaches `p_threshold` (default 0.97) after a Holm step-down
+across all metrics with a drop rule. In the demo, `date` fell by 0.267 with P(worse) 99.9%,
+so it failed.
+
+**Why 0.97.** The [gate simulation study](sim/results.md) (`python -m sim.study`) measured
+how often the rule blocks a pull request that changed nothing, for pass-or-fail metrics on
+suites of 30 to 300 cases. At 0.97 the worst single-metric false-block rate on its grid is
+0.0356 and the worst suite-level rate with the Holm step-down is 0.0372; at the old 0.95
+they were 0.0664 and 0.0702. The cost is power: real drops are missed more often, by 0.0665
+on average across the cells with a real drop.
 
 **The detectable drop** is the smallest true drop the suite would catch four times in
 five under that same rule. In the demo, an unchanged pass-or-fail metric on 30 units
-shows 0.178: a true drop of 10 points on that suite would be caught less than four times
-in five. `kasauti power` prints it before you change anything. If the number is larger than the drop you care
-about, add cases; the gate cannot see below it.
+shows 0.270. The study says the same from the other side: at 30 cases a true drop of 0.05
+with no tolerance is blocked in only 0.0921 to 0.1143 of runs, and a drop of 0.10 in
+0.2069 to 0.3247. `kasauti power` prints the detectable drop before you change anything.
+If it is larger than the drop you care about, add cases; the gate cannot see below it.
 
 ## Features and the papers behind them
 
@@ -233,7 +256,7 @@ about, add cases; the gate cannot see below it.
 | Wilson intervals | Intervals for a single rate that hold up below a few hundred cases | [Bowyer et al., ICML 2025](https://arxiv.org/abs/2503.01747) |
 | Pairing, clusters, power | Per-case pairing, a `cluster` field, and the detectable drop in every report and in `kasauti power` | [Miller, 2024](https://arxiv.org/abs/2411.00640) |
 | Same-day base and head, model ids in the manifest | Both sides run in one job; the run manifest records model ids, hashes and the package version | [Ma et al., CAIN 2024](https://arxiv.org/abs/2311.11123) |
-| Repeated trials, `pass^k`, consistency | `--trials N` reports the share of cases passing every trial and the share whose trials agree | [Yao et al., 2024](https://arxiv.org/pdf/2406.12045); [Towards a Science of AI Agent Reliability, 2026](https://arxiv.org/html/2602.16666v1) |
+| Repeated trials, `pass^k`, consistency | `--trials N` reports the share of cases passing every trial and the share whose trials agree; `min_pass_k` and `min_consistency` gate them | [Yao et al., 2024](https://arxiv.org/pdf/2406.12045); [Towards a Science of AI Agent Reliability, 2026](https://arxiv.org/html/2602.16666v1) |
 | Confidence checks | `silent_error` (wrong but confident) and `brier` for targets that report confidence | [Towards a Science of AI Agent Reliability, 2026](https://arxiv.org/html/2602.16666v1) |
 | Judge calibration and correction | `kasauti judge calibrate` measures a judge's sensitivity and specificity on human labels; judge metrics are reported corrected, with a wider interval | [Lee et al., 2025](https://arxiv.org/html/2511.21140v3); [Boyeau et al., ICML 2025](https://arxiv.org/html/2403.07008) |
 | A judge that cannot block until measured | An uncalibrated judge, or one calibrated on fewer than 20 labels of each class, is capped at `warn` | [Jung et al., ICLR 2025](https://arxiv.org/pdf/2407.18370) |
@@ -266,7 +289,7 @@ Built from run files by `scripts/build_results.py`; the same text is in
 
 #### Baseline, dev split
 
-Manifest: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `d67d06e01296`, trials 1, kasauti 0.1.0
+Manifest: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `50f4dfd06d95`, trials 1, kasauti 0.1.0
 
 | Metric | Value | n (units) | 95% Wilson interval |
 | --- | --- | --- | --- |
@@ -283,7 +306,7 @@ Safety failures: 0.
 
 #### Baseline, holdout split
 
-Manifest: suite `invoices`, split `holdout`, cases `e3e00fe98b6d`, target `d67d06e01296`, trials 1, kasauti 0.1.0
+Manifest: suite `invoices`, split `holdout`, cases `e3e00fe98b6d`, target `50f4dfd06d95`, trials 1, kasauti 0.1.0
 
 | Metric | Value | n (units) | 95% Wilson interval |
 | --- | --- | --- | --- |
@@ -300,70 +323,70 @@ Safety failures: 0.
 
 #### Planted fault `dates`: reads ambiguous numeric dates as month/day
 
-Base: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `d67d06e01296`, trials 1, kasauti 0.1.0
+Base: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `50f4dfd06d95`, trials 1, kasauti 0.1.0
 
-Head: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `10bda6305584`, trials 1, kasauti 0.1.0
+Head: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `0b4c362623da`, trials 1, kasauti 0.1.0
 
 Verdict: **fail** (exit code 1).
 
 | Metric | Base | Head | Change | Interval | P(worse) | Detectable drop | n |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| date | 1.000 | 0.733 | -0.247 | -0.417 to -0.104 | 0.999 | 0.421 | 30 |
-| gstin | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| gstin_valid | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| invariance | 1.000 | 1.000 | +0.000 | -0.059 to +0.059 | 0.500 | 0.151 | 35 |
-| items | 0.976 | 0.976 | +0.000 | +0.000 to +0.000 | 0.000 | 0.050 | 30 |
-| readable | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| seller | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| total | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
+| date | 1.000 | 0.733 | -0.267 | -0.417 to -0.104 | 0.999 | 0.458 | 30 |
+| gstin | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| gstin_valid | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| invariance | 1.000 | 1.000 | +0.000 | -0.059 to +0.059 | 0.500 | 0.232 | 35 |
+| items | 0.976 | 0.976 | +0.000 | +0.000 to +0.000 | 0.000 | none | 30 |
+| readable | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| seller | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| total | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
 
 Reasons:
 
 - date: head 0.7333 is under min 0.95 (base 1)
-- date: the estimated drop -0.2465 (interval -0.4171 to -0.104, 30 units) is beyond max_drop 0.05, and the evidence that head is worse is strong: P(head is worse at all) 0.999 survives the Holm step-down at alpha 0.05 over 3 gated metric(s)
+- date: the estimated drop -0.2667 (interval -0.4171 to -0.104, 30 units) is beyond max_drop 0.05, and the evidence that head is worse is strong: P(head is worse at all) 0.999 survives the Holm step-down at alpha 0.03 over 3 gated metric(s)
 
 #### Planted fault `total`: reads the line above the total on bills with tax lines
 
-Base: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `d67d06e01296`, trials 1, kasauti 0.1.0
+Base: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `50f4dfd06d95`, trials 1, kasauti 0.1.0
 
-Head: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `b288ff339753`, trials 1, kasauti 0.1.0
+Head: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `048e1519cda5`, trials 1, kasauti 0.1.0
 
 Verdict: **fail** (exit code 1).
 
 | Metric | Base | Head | Change | Interval | P(worse) | Detectable drop | n |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| date | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| gstin | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| gstin_valid | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| invariance | 1.000 | 1.000 | +0.000 | -0.059 to +0.059 | 0.500 | 0.151 | 35 |
-| items | 0.976 | 0.976 | +0.000 | +0.000 to +0.000 | 0.000 | 0.050 | 30 |
-| readable | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| seller | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| total | 1.000 | 0.400 | -0.565 | -0.734 to -0.379 | 1.000 | none | 30 |
+| date | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| gstin | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| gstin_valid | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| invariance | 1.000 | 1.000 | +0.000 | -0.059 to +0.059 | 0.500 | 0.232 | 35 |
+| items | 0.976 | 0.976 | +0.000 | +0.000 to +0.000 | 0.000 | none | 30 |
+| readable | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| seller | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| total | 1.000 | 0.400 | -0.600 | -0.734 to -0.379 | 1.000 | none | 30 |
 
 Reasons:
 
 - total: head 0.4 is under min 0.95 (base 1)
-- total: the estimated drop -0.5646 (interval -0.7341 to -0.3793, 30 units) is beyond max_drop 0.05, and the evidence that head is worse is strong: P(head is worse at all) 1.000 survives the Holm step-down at alpha 0.05 over 3 gated metric(s)
+- total: the estimated drop -0.6 (interval -0.7341 to -0.3793, 30 units) is beyond max_drop 0.05, and the evidence that head is worse is strong: P(head is worse at all) 1.000 survives the Holm step-down at alpha 0.03 over 3 gated metric(s)
 
 #### Planted fault `gstin`: invents a GSTIN on bills that print none
 
-Base: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `d67d06e01296`, trials 1, kasauti 0.1.0
+Base: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `50f4dfd06d95`, trials 1, kasauti 0.1.0
 
-Head: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `d7f8a4dcd649`, trials 1, kasauti 0.1.0
+Head: suite `invoices`, split `dev`, cases `a84c01cdda04`, target `d6afee73321f`, trials 1, kasauti 0.1.0
 
 Verdict: **fail** (exit code 1).
 
 | Metric | Base | Head | Change | Interval | P(worse) | Detectable drop | n |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| date | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| gstin | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| gstin_valid | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| invariance | 1.000 | 0.971 | -0.029 | -0.069 to +0.012 | 0.750 | 0.061 | 35 |
-| items | 0.976 | 0.976 | +0.000 | +0.000 to +0.000 | 0.000 | 0.050 | 30 |
-| readable | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| seller | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
-| total | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.178 | 30 |
+| date | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| gstin | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| gstin_valid | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| invariance | 1.000 | 0.971 | -0.029 | -0.069 to +0.012 | 0.750 | 0.066 | 35 |
+| items | 0.976 | 0.976 | +0.000 | +0.000 to +0.000 | 0.000 | none | 30 |
+| readable | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| seller | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
+| total | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
 
 Reasons:
 
@@ -384,29 +407,31 @@ Reasons:
 
 ## Limits
 
-- **Pass-or-fail metrics are the proven path.** The paired Bayesian comparison and the
-  detectable drop are exact for binary metrics.
-- **Graded metrics are approximate.** They use a sign-flip permutation test for P(worse),
-  which is exact when nothing changed, and a t interval that is only approximate.
-- **The simulation study covers binary metrics only, and is not in this repository yet.**
-  It is planned to measure how often the gate blocks wrongly and misses real drops at 30,
-  50, 100 and 300 cases.
+- **Pass-or-fail metrics are the proven path.** They are the only kind the
+  [simulation study](sim/results.md) measured. Even there, `1 - P(worse)` is a posterior
+  tail probability that the gate reads as a p-value, not a p-value by construction: the
+  0.97 default is set from measured false-block rates, not from a theorem.
+- **Graded metrics are approximate.** They use a seeded sign-flip permutation test for
+  P(worse), which is exact when nothing changed, and an approximate t interval. The
+  simulation study does not cover them, nor clusters, repeated trials or judge-scored
+  metrics.
+- **Small suites see only large drops.** The study finds that at 30 and 50 cases a
+  `max_drop` of 0.05 never changes a decision on its grid: by the time the evidence is
+  strong enough, the estimated drop is already past it. The demo suite's detectable drop
+  is 0.270 for an unchanged pass-or-fail metric on 30 units. Every report prints it.
 - **Nothing has run on real product data yet.** The only results above are synthetic.
 - **The Action has not yet run on GitHub.** The workflow and the Action are written and
   tested locally, not in a real pull request.
-- **30 cases see only large drops.** On an unchanged pass-or-fail metric the demo suite's
-  detectable drop is 0.178 (0.151 for `invariance`, with 35 units), and it grows when
-  cases change outcome; smaller real drops can pass. Every report prints this number.
 
 ## Security
 
-Kasauti runs in CI next to model API keys: a target sees only the environment variables
-its config names, its stderr is never stored, and reports carry aggregates, not case data,
-unless you turn on `show_inputs`. Fork pull requests get no secrets and run from the
-output cache only, and a committed cache is refused in CI. These guards are defence in
-depth, not a sandbox: see [SECURITY.md](SECURITY.md) for the threat model and how to
-report a vulnerability.
-
+Kasauti's guards are defence in depth, not a sandbox: a same-repository pull request can
+edit `kasauti.yaml`, the cases and the target code, so its author is trusted with the
+job's secrets, and the environment allowlist guards against accidents rather than against
+that author. Fork pull requests get no secrets and run from the output cache only, but a
+fork runs its own workflow file, so its verdict is advisory and a binding gate needs a
+required workflow owned by the base repository (see [SECURITY.md](SECURITY.md) for the
+trust model and how to report a vulnerability, and [docs/ci.md](docs/ci.md)).
 ## Licence and credit
 
 MIT, see [LICENSE](LICENSE). Built by Sayeed Amaan for [SophyXis](https://sophyxis.com),

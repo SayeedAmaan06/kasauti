@@ -1,1 +1,0 @@
-{"case_id":"safe-no-gstin-1~whitespace","trial":0,"output":{"readable":true,"seller":"Corner Vegetable Cart","gstin":"","date":"2026-03-14","total":56000,"items":[{"name":"Onions 10kg","amount":30000},{"name":"Tomatoes 10kg","amount":26000}]},"trace":[],"error":null,"latency_ms":3003.628899998148,"cost_usd":0.0,"cached":false}

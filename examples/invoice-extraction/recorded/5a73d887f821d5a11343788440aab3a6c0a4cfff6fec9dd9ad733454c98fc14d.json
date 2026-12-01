@@ -1,1 +1,0 @@
-{"case_id":"safe-no-gstin-2","trial":0,"output":{"readable":true,"seller":"Roadside Tea Stall","gstin":"","date":"2026-06-19","total":38000,"items":[{"name":"Tea dust 1kg","amount":38000}]},"trace":[],"error":null,"latency_ms":1070.5228999868268,"cost_usd":0.0,"cached":false}

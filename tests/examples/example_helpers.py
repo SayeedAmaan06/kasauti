@@ -7,11 +7,15 @@ parallel with ``-n``.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -80,19 +84,55 @@ class CliResult:
     output: str
 
 
-def cli(args: list[str], cwd: Path, monkeypatch: pytest.MonkeyPatch) -> CliResult:
+def in_process(args: list[str], cwd: Path) -> tuple[int, str]:
     """``kasauti ARGS`` in this process, from ``cwd``, without GITHUB_ACTIONS.
 
     In-process saves a Kasauti import per command, which is most of a command's time.
+    The working directory and environment are restored afterwards. It has the shape of
+    the demo's ``Runner``.
     """
     from typer.testing import CliRunner
 
     from kasauti.cli import app
 
-    monkeypatch.chdir(cwd)
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    result = CliRunner().invoke(app, args, terminal_width=200)
-    return CliResult(result.exit_code, result.output)
+    with contextlib.chdir(cwd):
+        result = CliRunner().invoke(app, args, env={"GITHUB_ACTIONS": None})
+    return result.exit_code, result.output.rstrip()
+
+
+def cli(args: list[str], cwd: Path, monkeypatch: pytest.MonkeyPatch | None = None) -> CliResult:
+    """:func:`in_process`, returned as a :class:`CliResult`."""
+    code, output = in_process(args, cwd)
+    return CliResult(code, output)
+
+
+def shared_dir(base: Path, name: str, build: Callable[[Path], None]) -> Path:
+    """``base/name``, built once by whichever pytest-xdist worker gets there first.
+
+    The others wait for it. ``base`` must be shared by the workers (the parent of
+    ``tmp_path_factory.getbasetemp()``). A failed build removes its lock so the error
+    shows up in every test that needs the directory.
+    """
+    root, done, lock = base / name, base / f"{name}.done", base / f"{name}.lock"
+    deadline = time.monotonic() + SUBPROCESS_TIMEOUT_S
+    while not done.exists():
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"waited too long for {name}") from None
+            time.sleep(0.2)
+            continue
+        os.close(fd)
+        try:
+            shutil.rmtree(root, ignore_errors=True)
+            root.mkdir(parents=True)
+            build(root)
+        except BaseException:
+            lock.unlink(missing_ok=True)
+            raise
+        done.touch()
+    return root
 
 
 def normalise(line: str) -> str:
@@ -100,3 +140,20 @@ def normalise(line: str) -> str:
     line = _TMP.sub("<tmp>", line)
     line = _HEX.sub("<hash>", line)
     return _MS.sub("<n> ms", line).rstrip()
+
+
+EXIT_LINE = re.compile(r"^\(exit code (\d+)\)$", re.MULTILINE)
+
+
+@dataclass(frozen=True)
+class DemoRun:
+    """One run of ``python demo.py``, shared by every test that reads it."""
+
+    transcript: str
+    stderr: str
+    returncode: int
+
+    @property
+    def exit_codes(self) -> list[int]:
+        """The exit code of each command the demo ran, in order."""
+        return [int(code) for code in EXIT_LINE.findall(self.transcript)]

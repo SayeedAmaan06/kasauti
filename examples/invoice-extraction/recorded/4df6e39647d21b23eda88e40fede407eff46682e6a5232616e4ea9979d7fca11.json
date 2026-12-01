@@ -1,0 +1,1 @@
+{"case_id":"bill-030~whitespace","trial":0,"output":{"readable":true,"seller":"Trial Bakery Supplies","gstin":"00ZZZZZ0030Z1Z0","date":"2026-09-17","total":168,"items":[{"name":"Salt 1kg","amount":2800}]},"trace":[],"error":null,"latency_ms":228.46410000056494,"cost_usd":0.0,"cached":false}

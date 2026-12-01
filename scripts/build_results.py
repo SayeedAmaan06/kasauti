@@ -171,8 +171,8 @@ def results_page(root: Path = ROOT) -> str:
         "Built by `scripts/build_results.py` from the run and comparison files named below. "
         "Do not edit by hand: change the runs and rebuild. Values are means over units (a "
         "case, or a cluster of related cases); intervals are 95% Wilson intervals for binary "
-        "metrics. Hashes are the first 12 characters of the manifest's cases hash and target "
-        "fingerprint.",
+        f"metrics. Hashes are the first {HASH_CHARS} characters of the manifest's cases hash "
+        "and target fingerprint.",
         "",
     ]
     return "\n".join(header) + "\n" + results_body(root)

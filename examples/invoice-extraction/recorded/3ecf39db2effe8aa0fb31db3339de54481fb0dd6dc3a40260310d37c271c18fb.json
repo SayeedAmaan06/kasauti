@@ -1,1 +1,0 @@
-{"case_id":"bill-010~casing","trial":0,"output":{"readable":true,"seller":"trial bakery supplies","gstin":"00ZZZZZ0010Z1Z4","date":"2026-10-02","total":281550,"items":[{"name":"toor dal 5kg","amount":217500},{"name":"sunflower oil 5L","amount":64050}]},"trace":[],"error":null,"latency_ms":2374.7151999996277,"cost_usd":0.0,"cached":false}

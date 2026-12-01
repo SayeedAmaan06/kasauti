@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from example_helpers import EXAMPLE, ROOT, cli, normalise, run
+from example_helpers import EXAMPLE, ROOT, DemoRun, cli, normalise, run
 from typer.testing import CliRunner
 
 from kasauti.cli import app
@@ -138,16 +138,28 @@ def run_sh_blocks(path: Path, sandbox: Sandbox) -> None:
         sandbox.execute(line)
 
 
+DEMO_LINE = "uv run python demo.py"
+KILLED = re.compile(r"`(Killed \d+ of \d+ mutants \(\d+%\))`")
+
+
 def test_example_readme_commands_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # The demo is the same line in the root README, run and checked by the test below.
-    demo_line = "uv run python demo.py"
-    assert demo_line in sh_lines(EXAMPLE_README)
-    assert demo_line in sh_lines(README)
+    # The demo line is run once, by the shared demo_run fixture.
+    assert DEMO_LINE in sh_lines(EXAMPLE_README)
     sandbox = make_sandbox(
-        tmp_path, "examples/invoice-extraction", monkeypatch, skip=frozenset({demo_line})
+        tmp_path, "examples/invoice-extraction", monkeypatch, skip=frozenset({DEMO_LINE})
     )
     run_sh_blocks(EXAMPLE_README, sandbox)
-    assert any("Killed 250 of 255 mutants" in out for out in sandbox.outputs)
+    quoted = KILLED.search(EXAMPLE_README.read_text(encoding="utf-8"))
+    assert quoted is not None, "the example README no longer quotes the audit kill line"
+    assert any(quoted.group(1) in out for out in sandbox.outputs)
+
+
+def test_root_readme_commands_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert DEMO_LINE in sh_lines(README)
+    sandbox = make_sandbox(tmp_path, ".", monkeypatch, skip=frozenset({DEMO_LINE}))
+    run_sh_blocks(README, sandbox)
+    assert sandbox.cwd == tmp_path / "examples" / "invoice-extraction"
+    assert sandbox.outputs, "no command in the root README ran"
 
 
 def quoted_demo_output() -> list[str]:
@@ -178,13 +190,8 @@ def assert_in_order(quoted: list[str], actual: list[str]) -> None:
         contiguous = True
 
 
-def test_root_readme_runs_and_its_quoted_output_matches(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    sandbox = make_sandbox(tmp_path, ".", monkeypatch)
-    run_sh_blocks(README, sandbox)
-    demo_output = next(out for out in sandbox.outputs if "## 1. A pull request" in out)
-    actual = [normalise(line) for line in demo_output.splitlines()]
+def test_root_readme_quotes_a_fresh_demo_run(demo_run: DemoRun) -> None:
+    actual = [normalise(line) for line in demo_run.transcript.splitlines()]
     assert_in_order(quoted_demo_output(), actual)
 
 
