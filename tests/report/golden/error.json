@@ -44,6 +44,7 @@
       }
     ],
     "error_rate": 0.11904761904761904,
+    "errored_in_head_only": [],
     "notes": [
       "5 head outputs errored and were left out of the metrics"
     ],
