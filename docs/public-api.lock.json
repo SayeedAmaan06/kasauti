@@ -539,7 +539,7 @@
         "async": false,
         "parameters": [
           {
-            "annotation": "RunResult",
+            "annotation": "RunResult | None",
             "default": null,
             "kind": "POSITIONAL_OR_KEYWORD",
             "name": "base"
