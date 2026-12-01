@@ -86,8 +86,6 @@
    "0.05",
    "0.10"
   ],
-  "gate_draws": 20000,
-  "gate_seed": 0,
   "grid": "full",
   "master_seed": 20261201,
   "max_drops": [

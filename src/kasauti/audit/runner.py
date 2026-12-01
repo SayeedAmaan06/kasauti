@@ -13,14 +13,15 @@ from __future__ import annotations
 
 import logging
 import random
-from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
+from kasauti import aggregate
 from kasauti.audit.mutators import MUTATORS, ROOT, Mutation, PathMutator, dotted, first_difference
 from kasauti.audit.null_targets import NULL_TARGETS
 from kasauti.audit.report import AuditReport, CheckKill, NullTargetResult, Survivor
 from kasauti.checks.scoring import score_outputs
+from kasauti.judge.check import JudgeCheck
 from kasauti.models import LOWER_IS_BETTER, Case, CaseOutput, CaseScore, CheckResult, GateSpec
 from kasauti.protocols import Check, Mutator, Target
 
@@ -43,30 +44,46 @@ class _Planted:
 # ---- do-nothing targets ------------------------------------------------------------
 
 
-def metric_levels(cases: Sequence[Case], scores: Sequence[CaseScore]) -> dict[str, float]:
-    """Quality metric levels under the shared aggregation rules.
+def metric_levels(
+    cases: Sequence[Case],
+    scores: Sequence[CaseScore],
+    *,
+    judge_metrics: Collection[str] = frozenset(),
+) -> dict[str, float]:
+    """Quality metric levels under the shared aggregation rules (``kasauti.aggregate``).
 
-    Quality tier only, errored results dropped, per case the mean score over
-    trials, cases sharing a cluster averaged into one unit, then the mean of units.
+    Quality tier only, errored results dropped, per case the mean over trials (``passed``
+    for judge metrics, ``score`` otherwise), cases sharing a cluster averaged into one
+    unit keyed as ``aggregate.unit_key`` keys it, then the mean of units.
     """
-    cluster = {c.id: c.cluster for c in cases}
-    per_case: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
-    for score in scores:
-        if score.tier != "quality":
+    clusters = {c.id: c.cluster for c in cases if c.cluster is not None}
+    return aggregate.quality_levels(scores, clusters, judge_metrics=judge_metrics)
+
+
+def judge_metric_names(checks: Sequence[Check]) -> frozenset[str]:
+    """Metrics scored by an LLM judge, which aggregation feeds by ``passed``."""
+    return frozenset(c.metric for c in checks if isinstance(c, JudgeCheck))
+
+
+def empty_passers(scores: Sequence[CaseScore]) -> list[str]:
+    """Quality checks that pass on the ``empty`` target's output for every case they score.
+
+    Named ``"<check> (<metric>)"``. A negative check such as ``must_not_claim`` rightly
+    passes on an output that claims nothing, so these are left out of the no-floor rule.
+    """
+    outcomes: dict[str, bool] = {}
+    for s in scores:
+        if s.tier != "quality":
             continue
-        for result in score.results:
-            if result.error is None:
-                per_case[result.metric][score.case_id].append(result.score)
-    levels: dict[str, float] = {}
-    for metric, by_case in per_case.items():
-        units: dict[str, list[float]] = defaultdict(list)
-        for case_id, values in by_case.items():
-            owner = cluster.get(case_id)
-            key = f"cluster:{owner}" if owner is not None else f"case:{case_id}"
-            units[key].append(sum(values) / len(values))
-        unit_values = [sum(v) / len(v) for v in units.values()]
-        levels[metric] = sum(unit_values) / len(unit_values)
-    return levels
+        for r in s.results:
+            if r.error is None:
+                key = _check_key(r)
+                outcomes[key] = outcomes.get(key, True) and r.passed
+    return sorted(k for k, ok in outcomes.items() if ok)
+
+
+def _check_key(result: CheckResult) -> str:
+    return f"{result.check} ({result.metric})"
 
 
 def _floors(gate: GateSpec | None) -> dict[str, float]:
@@ -79,27 +96,41 @@ def _floors(gate: GateSpec | None) -> dict[str, float]:
     }
 
 
+@dataclass(frozen=True)
+class _NullContext:
+    floors: Mapping[str, float]
+    judge_metrics: frozenset[str]
+    # Checks left out of the no-floor rule because they pass on an empty output.
+    excluded: frozenset[str]
+
+
 def _summarize(
-    name: str, cases: Sequence[Case], scores: Sequence[CaseScore], floors: Mapping[str, float]
+    name: str, cases: Sequence[Case], scores: Sequence[CaseScore], ctx: _NullContext
 ) -> NullTargetResult:
     quality = [r for s in scores if s.tier == "quality" for r in s.results if r.error is None]
     safety_failures = sum(
-        1 for s in scores if s.tier == "safety" for r in s.results if not r.passed
+        1
+        for s in scores
+        if s.tier == "safety"
+        for r in s.results
+        if not r.passed and r.error is None
     )
-    levels = metric_levels(cases, scores)
-    passed = sum(1 for r in quality if r.passed)
+    levels = metric_levels(cases, scores, judge_metrics=ctx.judge_metrics)
+    # When every check passes on empty output there is nothing honest left: count them all.
+    counted = [r for r in quality if _check_key(r) not in ctx.excluded] or quality
+    passed = sum(1 for r in counted if r.passed)
     failed_metrics = {r.metric for r in quality if not r.passed}
     always_passed = sorted({r.metric for r in quality} - failed_metrics)
-    if floors:
-        meets = all(m in levels and levels[m] >= floor for m, floor in floors.items())
+    if ctx.floors:
+        meets = all(m in levels and levels[m] >= floor for m, floor in ctx.floors.items())
         let_pass = meets and safety_failures == 0
     else:
-        let_pass = bool(quality) and passed / len(quality) > NO_FLOOR_PASS_SHARE
+        let_pass = bool(counted) and passed / len(counted) > NO_FLOOR_PASS_SHARE
     return NullTargetResult(
         name=name,
         pass_rates=dict(sorted(levels.items())),
         passed=passed,
-        total=len(quality),
+        total=len(counted),
         safety_failures=safety_failures,
         let_pass=let_pass,
         always_passed=always_passed,
@@ -115,7 +146,7 @@ def _reason(null: NullTargetResult, floors: Mapping[str, float]) -> str:
             f"do-nothing target {null.name!r} meets every min floor ({met}) with no safety failure"
         )
     return (
-        f"do-nothing target {null.name!r} passes {null.passed} of {null.total} quality "
+        f"do-nothing target {null.name!r} passes {null.passed} of {null.total} counted quality "
         "results and no min floor is set"
     )
 
@@ -131,16 +162,18 @@ def _null_targets(outputs: Sequence[CaseOutput]) -> dict[str, Target]:
 
 async def _run_null_targets(
     cases: list[Case], outputs: Sequence[CaseOutput], checks: list[Check], floors: dict[str, float]
-) -> list[NullTargetResult]:
-    results = []
+) -> tuple[list[NullTargetResult], list[str]]:
+    """Score every do-nothing target; also return the checks that pass on empty output."""
+    scored: dict[str, list[CaseScore]] = {}
     for name, target in _null_targets(outputs).items():
         try:
             answers = [await target.call(case, 0) for case in cases]
         finally:
             await target.aclose()
-        scores = await score_outputs(cases, answers, checks)
-        results.append(_summarize(name, cases, scores, floors))
-    return results
+        scored[name] = await score_outputs(cases, answers, checks)
+    passers = empty_passers(scored["empty"])
+    ctx = _NullContext(floors, judge_metric_names(checks), frozenset(passers))
+    return [_summarize(name, cases, s, ctx) for name, s in scored.items()], passers
 
 
 # ---- mutants -------------------------------------------------------------------------
@@ -157,11 +190,15 @@ def _plant(mutator: Mutator, out: CaseOutput, rng: random.Random) -> Mutation | 
 
 
 def _plant_all(
-    outputs: Sequence[CaseOutput], mutators: Mapping[str, Mutator], seed: int
+    outputs: Sequence[CaseOutput],
+    mutators: Mapping[str, Mutator],
+    seed: int,
+    unkillable: frozenset[int] = frozenset(),
 ) -> list[_Planted]:
+    """One mutant per (output, mutator), skipping errored and ``unkillable`` outputs."""
     planted = []
     for index, out in enumerate(outputs):
-        if out.error is not None:
+        if out.error is not None or index in unkillable:
             continue
         for name, mutator in mutators.items():
             # One generator per mutant, so adding a case or mutator never shifts the others.
@@ -202,6 +239,24 @@ def _killers(before: list[CheckResult], after: list[CheckResult]) -> list[int]:
     ]
 
 
+def _unkillable(outputs: Sequence[CaseOutput], original: Sequence[CaseScore]) -> frozenset[int]:
+    """Outputs on which no result passed: a planted fault there can never be caught."""
+    return frozenset(
+        i
+        for i, (out, score) in enumerate(zip(outputs, original, strict=True))
+        if out.error is None and not any(r.passed and r.error is None for r in score.results)
+    )
+
+
+@dataclass(frozen=True)
+class _Mutants:
+    killed: int
+    survived: list[Survivor]
+    by_check: list[CheckKill]
+    # Mutants that would sit on an output no result passed, left out of every count.
+    skipped: int
+
+
 @dataclass
 class _Tally:
     killed: int = 0
@@ -228,10 +283,12 @@ async def _run_mutants(
     checks: list[Check],
     mutators: Mapping[str, Mutator],
     seed: int,
-) -> tuple[int, list[Survivor], list[CheckKill]]:
+) -> _Mutants:
     by_id = {case.id: case for case in cases}
-    planted = _plant_all(outputs, mutators, seed)
     original = await score_outputs(cases, outputs, checks)
+    unkillable = _unkillable(outputs, original)
+    planted = _plant_all(outputs, mutators, seed, unkillable)
+    skipped = len(_plant_all([outputs[i] for i in sorted(unkillable)], mutators, seed))
     mutated = await score_outputs(cases, [p.mutation.output for p in planted], checks)
     tallies = [_Tally() for _ in checks]
     killed, survived = 0, []
@@ -257,7 +314,37 @@ async def _run_mutants(
                 read=read,
             )
         )
-    return killed, survived, _by_check(checks, tallies)
+    return _Mutants(killed, survived, _by_check(checks, tallies), skipped)
+
+
+def _report(
+    nulls: list[NullTargetResult],
+    passers: list[str],
+    mutants: _Mutants,
+    floors: Mapping[str, float],
+    seed: int,
+) -> AuditReport:
+    total = mutants.killed + len(mutants.survived)
+    reasons = [_reason(null, floors) for null in nulls if null.let_pass]
+    logger.info(
+        "audit: %d of %d mutants killed (%d unkillable skipped); %d reason(s) broken",
+        mutants.killed,
+        total,
+        mutants.skipped,
+        len(reasons),
+    )
+    return AuditReport(
+        killed=mutants.killed,
+        survived=mutants.survived,
+        kill_rate=mutants.killed / total if total else None,
+        by_check=mutants.by_check,
+        null_targets=nulls,
+        broken=bool(reasons),
+        reasons=reasons,
+        seed=seed,
+        passes_on_empty=passers,
+        skipped_unkillable=mutants.skipped,
+    )
 
 
 # ---- entry point -----------------------------------------------------------------------
@@ -278,18 +365,24 @@ async def audit(
 
     * with ``min`` floors in ``gate`` (higher-is-better metrics only), when the
       target's level meets every floor and it has no safety failure;
-    * with no floors, when the target passes more than half of all its quality
-      check results (errored results left out).
+    * with no floors, when the target passes more than half of its quality check
+      results (errored results left out), counting only checks that fail on the
+      ``empty`` target's output for some case. A check that passes on empty output
+      for every case, such as ``must_not_claim`` on an absent field, is listed in
+      ``passes_on_empty`` instead; if every check passes on empty output, all count.
 
     A safety-tier result with ``passed=False`` is a safety failure, errored or not,
     as in the shared safety rule. Metrics a do-nothing target passes on every
-    result (``always_passed``) are named even when the suite is not broken.
+    result (``always_passed``) are named even when the suite is not broken. Metric
+    levels follow ``kasauti.aggregate`` (judge metrics fed by ``passed``).
 
     ``mutators`` defaults to every entry in ``MUTATORS`` with default parameters.
     Each (output, mutator) pair plants one mutant from a generator seeded by
     ``seed``, case id, trial and mutator name. Errored outputs are not mutated; a
     mutator with nothing to change makes no mutant. A check that errors on a
-    mutant does not kill it.
+    mutant does not kill it. Outputs on which no result passed are not mutated (no
+    kill is possible there); ``skipped_unkillable`` counts those mutants. The total
+    ``kill_rate`` mixes coverage with strength; ``by_check`` is the figure to read.
 
     Scoring runs every check about ``(1 + mutators) * outputs + 3 * cases`` times.
     Judge checks therefore make model calls, cost money and add noise to the
@@ -298,18 +391,6 @@ async def audit(
     """
     chosen = mutators if mutators is not None else {n: f() for n, f in MUTATORS.items()}
     floors = _floors(gate)
-    nulls = await _run_null_targets(cases, outputs, checks, floors)
-    killed, survived, by_check = await _run_mutants(cases, outputs, checks, chosen, seed)
-    total = killed + len(survived)
-    reasons = [_reason(null, floors) for null in nulls if null.let_pass]
-    logger.info("audit: %d of %d mutants killed; %d reason(s) broken", killed, total, len(reasons))
-    return AuditReport(
-        killed=killed,
-        survived=survived,
-        kill_rate=killed / total if total else None,
-        by_check=by_check,
-        null_targets=nulls,
-        broken=bool(reasons),
-        reasons=reasons,
-        seed=seed,
-    )
+    nulls, passers = await _run_null_targets(cases, outputs, checks, floors)
+    mutants = await _run_mutants(cases, outputs, checks, chosen, seed)
+    return _report(nulls, passers, mutants, floors, seed)

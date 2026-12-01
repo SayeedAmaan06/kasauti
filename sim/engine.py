@@ -1,11 +1,10 @@
 """Simulate the grid's cells and count how often each rule blocks.
 
-Three phases keep the result independent of the worker count:
+Two phases keep the result independent of the worker count:
 
 1. each cell draws its tables from its own seed (``cell_seed(master, key)``);
-2. the shipped ``delta`` is computed once for every distinct table that could survive
-   the step-down (``delta`` is a 20,000-draw posterior median, so this is the slow part);
-3. each cell counts blocks per rule, tolerance and threshold, reading those deltas.
+2. each cell counts blocks per rule, tolerance and threshold. The shipped ``delta`` is
+   the raw paired difference, so it is computed on the spot.
 
 Rules are evaluated on the same tables (common random numbers), so differences between
 rules are not Monte Carlo noise between separate samples.
@@ -16,7 +15,7 @@ from __future__ import annotations
 import itertools
 import random
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from fractions import Fraction
@@ -32,8 +31,6 @@ Counts = dict[str, int]  # tolerance label -> blocks
 ByThreshold = dict[str, Counts]  # threshold label -> tolerance counts
 Tally = list[tuple[Table, int]]  # distinct tables and how often each was drawn
 FamilyTally = list[tuple[tuple[Table, ...], int]]  # distinct metric families and counts
-
-_DELTAS: dict[shipped.DeltaKey, float] = {}
 
 
 def label(x: float | Fraction) -> str:
@@ -101,30 +98,8 @@ def draw_suite(args: tuple[int, SuiteCell]) -> FamilyTally:
     return sorted(tally.items())
 
 
-def needed_deltas(
-    n: int, tables: Iterable[Table], lowest_threshold: float
-) -> set[shipped.DeltaKey]:
-    return {(n, a, b) for a, b in tables if shipped.may_survive(a, b, lowest_threshold)}
-
-
 # --------------------------------------------------------------------------
-# Phase 2: shipped deltas
-# --------------------------------------------------------------------------
-
-
-def compute_deltas(keys: Iterable[shipped.DeltaKey], workers: int) -> dict[shipped.DeltaKey, float]:
-    ordered = sorted(keys)
-    return dict(zip(ordered, run_map(shipped.posterior_delta, ordered, workers), strict=True))
-
-
-def install_deltas(deltas: Mapping[shipped.DeltaKey, float]) -> None:
-    """Make ``deltas`` visible to phase 3 in this process (a pool initializer)."""
-    _DELTAS.clear()
-    _DELTAS.update(deltas)
-
-
-# --------------------------------------------------------------------------
-# Phase 3: count blocks
+# Phase 2: count blocks
 # --------------------------------------------------------------------------
 
 
@@ -142,12 +117,12 @@ def _single_hits(n: int, table: Table, md: float, t: float) -> dict[str, bool]:
     """Which threshold-dependent rules block ``table`` at tolerance ``md``."""
     n10, n01 = table
     beyond = rules.fixed_blocks(n, n10, n01, md)
-    # The shipped rule reads its own delta (a posterior median), not the mean
-    # difference, so it is judged even when the fixed rule passes.
+    # The shipped rule reads its own delta through the shipped code path; it equals the
+    # fixed rule's mean difference, so it is judged independently as a cross-check.
     return {
         "clt": beyond and rules.clt_blocks(n, n10, n01, md, t),
         "bootstrap": beyond and rules.bootstrap_blocks(n, n10, n01, md, t),
-        "shipped": shipped.blocks(n, [table], [md], t, _DELTAS),
+        "shipped": shipped.blocks(n, [table], [md], t),
     }
 
 
@@ -165,38 +140,15 @@ def count_single(args: tuple[SingleCell, Tally, Axes]) -> dict[str, Any]:
     return {"fixed": fixed, **per_rule}
 
 
-def _worst_survivor(n: int, family: tuple[Table, ...], t: float, holm: bool) -> float | None:
-    """The most negative delta among the metrics that survive, or None if none does."""
-    surv = shipped.survivors(family, t, holm=holm)
-    return min((_DELTAS[(n, *family[i])] for i in surv), default=None)
-
-
 def count_suite(args: tuple[SuiteCell, FamilyTally, Axes]) -> dict[str, ByThreshold]:
     """Suites blocked on any metric, with and without the Holm step-down."""
     cell, families, axes = args
     out = {mode: _empty(axes) for mode in ("holm", "no_holm")}
     modes = (("holm", True), ("no_holm", False))
     for (family, count), t, (mode, holm) in itertools.product(families, axes.thresholds, modes):
-        worst = _worst_survivor(cell.n, family, t, holm)
+        worst = shipped.worst_survivor(cell.n, family, t, holm=holm)
         if worst is None:
             continue
         for md in axes.max_drops:
             out[mode][label(t)][label(md)] += count if worst < -md else 0
     return out
-
-
-def init_worker(deltas: Mapping[shipped.DeltaKey, float]) -> None:
-    install_deltas(deltas)
-
-
-def run_counts(
-    fn: Callable[[T], R], items: Sequence[T], deltas: Mapping[shipped.DeltaKey, float], workers: int
-) -> list[R]:
-    """Phase 3 over a pool whose workers each hold ``deltas``."""
-    install_deltas(deltas)
-    if workers <= 1:
-        return [fn(item) for item in items]
-    with ProcessPoolExecutor(
-        max_workers=workers, initializer=init_worker, initargs=(dict(deltas),)
-    ) as pool:
-        return list(pool.map(fn, items, chunksize=1))

@@ -11,14 +11,18 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import NamedTuple
 
-from kasauti.models import COST_METRIC, LATENCY_METRIC, RunResult
+from kasauti.models import COST_METRIC, LATENCY_METRIC, CaseScore, MetricDelta, RunResult
 from kasauti.stats.reliability import outcome_consistency, pass_k
 
 # Metrics derived from every output rather than scored by a check.
 DERIVED_METRICS: tuple[str, ...] = (COST_METRIC, LATENCY_METRIC)
+# Case ids a note lists before it counts the rest.
+MAX_LISTED = 10
+# Start of the note naming safety-tier cases present in base and absent from head.
+REMOVED_SAFETY_NOTE = "safety case(s) removed in head"
 
 
 class _Result(NamedTuple):
@@ -43,16 +47,49 @@ def case_ids(run: RunResult) -> frozenset[str]:
     return frozenset(o.case_id for o in run.outputs) | frozenset(s.case_id for s in run.scores)
 
 
-def _quality_results(run: RunResult) -> list[_Result]:
-    """Every usable quality result: not errored, from a non-errored output."""
-    errored = errored_outputs(run)
+def _usable(
+    scores: Iterable[CaseScore], errored: Collection[tuple[str, int]] = frozenset()
+) -> list[_Result]:
+    """Every usable quality result: not errored, from a case-trial not in ``errored``."""
     return [
         _Result(s.case_id, s.trial, r.metric, r.score, r.passed)
-        for s in run.scores
+        for s in scores
         if s.tier == "quality" and (s.case_id, s.trial) not in errored
         for r in s.results
         if r.error is None
     ]
+
+
+def _quality_results(run: RunResult) -> list[_Result]:
+    """Every usable quality result: not errored, from a non-errored output."""
+    return _usable(run.scores, errored_outputs(run))
+
+
+def _case_means(results: Iterable[_Result], metric: str, judge: bool) -> dict[str, float]:
+    values: dict[str, list[float]] = defaultdict(list)
+    for r in results:
+        if r.metric == metric:
+            values[r.case_id].append(float(r.passed) if judge else r.score)
+    return {case_id: _mean(v) for case_id, v in values.items()}
+
+
+def quality_levels(
+    scores: Iterable[CaseScore],
+    clusters: Mapping[str, str],
+    *,
+    judge_metrics: Collection[str] = frozenset(),
+) -> dict[str, float]:
+    """Per quality metric, the mean over units of the per-case values, from bare scores.
+
+    The same rules as ``metric_case_values`` and ``to_units``, for callers with scores
+    but no ``RunResult`` (the audit): judge metrics are fed by ``passed``.
+    """
+    results = _usable(scores)
+    levels: dict[str, float] = {}
+    for metric in sorted({r.metric for r in results}):
+        units = to_units(_case_means(results, metric, metric in judge_metrics), clusters)
+        levels[metric] = _mean(list(units.values()))
+    return levels
 
 
 def quality_metrics(run: RunResult) -> frozenset[str]:
@@ -65,11 +102,7 @@ def metric_case_values(run: RunResult, metric: str, *, judge: bool = False) -> d
 
     The value is ``score``, or ``passed`` as 1.0 / 0.0 when ``judge`` is True.
     """
-    values: dict[str, list[float]] = defaultdict(list)
-    for r in _quality_results(run):
-        if r.metric == metric:
-            values[r.case_id].append(float(r.passed) if judge else r.score)
-    return {case_id: _mean(v) for case_id, v in values.items()}
+    return _case_means(_quality_results(run), metric, judge)
 
 
 def derived_case_values(run: RunResult, metric: str) -> dict[str, float]:
@@ -130,6 +163,44 @@ def reliability(run: RunResult, metric: str, trials: int) -> tuple[float | None,
     return pass_k(outcomes, trials), outcome_consistency(outcomes)
 
 
+def reliability_excluded(run: RunResult, metric: str, trials: int) -> int:
+    """Cases with a usable ``metric`` result on some trials but not on all ``trials``.
+
+    These are the cases ``trial_outcomes`` leaves out of ``pass_k`` and ``consistency``
+    because a trial errored. Zero with one trial.
+    """
+    if trials <= 1:
+        return 0
+    seen: dict[str, set[int]] = defaultdict(set)
+    for r in _quality_results(run):
+        if r.metric == metric:
+            seen[r.case_id].add(r.trial)
+    return sum(1 for t in seen.values() if len(t) < trials)
+
+
+def error_dropped_cases(run: RunResult) -> list[str]:
+    """Sorted ids of cases every one of whose outputs errored.
+
+    Such a case has no usable result on any metric, so it leaves every pairing. It is
+    not a failed result: it counts toward the error rate only.
+    """
+    clean = {o.case_id for o in run.outputs if o.error is None}
+    return sorted({o.case_id for o in run.outputs if o.error is not None} - clean)
+
+
+def removed_safety_cases(base: RunResult, head: RunResult) -> list[str]:
+    """Sorted ids of safety-tier cases in base that head does not mention at all."""
+    in_base = {s.case_id for s in base.scores if s.tier == "safety"}
+    return sorted(in_base - case_ids(head))
+
+
+def listed(ids: list[str], limit: int = MAX_LISTED) -> str:
+    """``ids`` joined by commas, the first ``limit`` only, with a count of the rest."""
+    shown = ", ".join(ids[:limit])
+    rest = len(ids) - limit
+    return f"{shown} and {rest} more" if rest > 0 else shown
+
+
 def error_rate(run: RunResult) -> float:
     """Errored outputs plus case-trials with any errored result, over all outputs.
 
@@ -149,23 +220,25 @@ def error_rate(run: RunResult) -> float:
 def safety_failures(run: RunResult) -> list[tuple[str, str, int]]:
     """``(case id, check, trial)`` for every safety-tier result with ``passed=False``.
 
-    A safety check that itself broke (``error`` set, ``passed=False``) counts too: the
-    convention fails closed. It also counts towards the error rate.
+    A safety check that itself broke (``error`` set, such as a judge outage) is not a
+    failure: an outage must not read as a safety regression. Its case is listed by
+    ``safety_unchecked`` instead, which the gate turns into ``error``, and the broken
+    result counts towards the error rate.
     """
     return [
         (s.case_id, r.check, s.trial)
         for s in run.scores
         if s.tier == "safety"
         for r in s.results
-        if not r.passed
+        if not r.passed and r.error is None
     ]
 
 
 def safety_unchecked(run: RunResult) -> list[str]:
     """Sorted ids of safety-tier cases nothing verified in this run.
 
-    A case is unchecked when its output errored on any trial, or when it has no check
-    result at all on any trial.
+    A case is unchecked when its output errored on any trial, when any of its safety
+    check results itself errored, or when it has no check result at all on any trial.
     """
     errored = errored_outputs(run)
     has_results: dict[str, bool] = {}
@@ -174,7 +247,7 @@ def safety_unchecked(run: RunResult) -> list[str]:
         if s.tier != "safety":
             continue
         has_results[s.case_id] = has_results.get(s.case_id, False) or bool(s.results)
-        if (s.case_id, s.trial) in errored:
+        if (s.case_id, s.trial) in errored or any(r.error is not None for r in s.results):
             broken.add(s.case_id)
     return sorted(broken | {case_id for case_id, ok in has_results.items() if not ok})
 
@@ -198,3 +271,35 @@ def safety_report(base: RunResult, head: RunResult) -> tuple[list[str], list[str
             + ", ".join(old)
         )
     return failures, notes
+
+
+def run_notes(base: RunResult | None, head: RunResult) -> list[str]:
+    """Notes on cases each run lost to errors, and on safety cases head no longer has."""
+    notes: list[str] = []
+    for name, run in (("base", base), ("head", head)):
+        dropped = error_dropped_cases(run) if run is not None else []
+        if dropped:
+            notes.append(
+                f"{name}: {len(dropped)} case(s) dropped from the comparison because every "
+                f"trial errored (errors count toward the error rate, not as failures): "
+                f"{listed(dropped)}"
+            )
+    removed = removed_safety_cases(base, head) if base is not None else []
+    if removed:
+        notes.append(
+            f"{REMOVED_SAFETY_NOTE}: {', '.join(removed)} ran in base but not in head, "
+            "so head never checked them"
+        )
+    return notes
+
+
+def skip_notes(deltas: list[MetricDelta]) -> list[str]:
+    """One note per distinct skip reason, naming every metric it applies to."""
+    by_reason: dict[str, list[str]] = {}
+    for d in deltas:
+        if d.skipped_reason is not None:
+            by_reason.setdefault(d.skipped_reason, []).append(d.metric)
+    return [
+        f"comparison rule skipped for {', '.join(metrics)}: {reason}"
+        for reason, metrics in by_reason.items()
+    ]

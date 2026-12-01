@@ -10,7 +10,7 @@ import math
 import random
 
 from kasauti.stats._special import t_ppf
-from kasauti.stats.paired import PRIOR, binary_p_worse
+from kasauti.stats.paired import binary_p_worse
 
 
 def _min_n10(n01: int, max_n10: int, p_threshold: float) -> int | None:
@@ -31,13 +31,13 @@ def _min_n10(n01: int, max_n10: int, p_threshold: float) -> int | None:
 
 
 def _min_n10_beyond(n01: int, n: int, max_drop: float) -> int:
-    """Smallest ``n10`` whose posterior-mean change is below ``-max_drop``.
+    """Smallest ``n10`` whose raw paired change is below ``-max_drop``.
 
-    The posterior mean of ``p01 - p10`` is ``(n01 - n10) / (n + 4 * PRIOR)``, so the
-    condition is ``n10 > n01 + max_drop * (n + 4 * PRIOR)``.
+    The gate's change is the raw difference on shared units, ``(n01 - n10) / n``, so
+    the condition is ``n10 > n01 + max_drop * n``.
     """
     # Round first so float noise (0.1 * 102 == 10.200000000000001) cannot shift the floor.
-    return math.floor(round(n01 + max_drop * (n + 4 * PRIOR), 9)) + 1
+    return math.floor(round(n01 + max_drop * n, 9)) + 1
 
 
 def _needed_n10(n01: int, n: int, p_threshold: float, max_drop: float) -> int | None:
@@ -112,9 +112,8 @@ def detectable_drop(
     spot of the rule as the gate applies it, tolerance included.
 
     Speed: ``draws`` here counts simulated suites, not posterior draws. ``p_worse`` is
-    ``paired_binary``'s exact closed form. ``delta`` is modelled by the posterior mean
-    ``(n01 - n10) / (n + 2)``; ``paired_binary`` reports the posterior median, which
-    lies within Monte Carlo noise of it at these sizes. Both conditions rise with the
+    ``paired_binary``'s exact closed form, and ``delta`` is the raw paired difference
+    ``(n01 - n10) / n`` that ``kasauti.compare`` reports. Both conditions rise with the
     base-only count, so each suite has one critical count and, with common random
     numbers, one critical drop: power rises monotonically with the drop and the search
     is a single sort. n = 300 runs in well under half a second. Same seed, same result.
@@ -135,6 +134,57 @@ def detectable_drop(
     critical = sorted(_critical_drop(rng, n, discordance, needed, rule) for _ in range(draws))
     # Round first so float noise (0.7 * 10 == 7.000000000000001) cannot shift the index.
     return critical[math.ceil(round(power * draws, 9)) - 1]
+
+
+def observed_detectable_drop(
+    n: int,
+    discordant: int,
+    *,
+    power: float = 0.8,
+    seed: int = 0,
+    p_threshold: float = 0.95,
+    max_drop: float = 0.0,
+) -> float | None:
+    """``detectable_drop`` for a suite that saw ``discordant`` disagreeing units of ``n``.
+
+    The disagreement rate is estimated as ``(discordant + 1) / (n + 2)``, never 0, so
+    two identical runs do not claim that a drop of any size would be caught. None when
+    no drop is detectable.
+    """
+    if n < 1 or not 0 <= discordant <= n:
+        raise ValueError("observed_detectable_drop: need 0 <= discordant <= n and n >= 1")
+    discordance = (discordant + 1) / (n + 2)
+    if max_drop >= 1.0:
+        return None
+    drop = detectable_drop(
+        n, discordance, power=power, seed=seed, p_threshold=p_threshold, max_drop=max_drop
+    )
+    return drop if math.isfinite(drop) else None
+
+
+def diffs_detectable_drop(
+    diffs: list[float], *, power: float = 0.8, p_threshold: float = 0.95, max_drop: float = 0.0
+) -> float | None:
+    """``detectable_drop_graded`` on a suite's own spread of paired differences.
+
+    None with fewer than two differences or zero spread (zero spread says nothing about
+    how noisy a real change would be), or when no drop is detectable. The formula is
+    linear in ``sd`` and ``max_drop`` together and takes a tolerance below 1, so both
+    are divided by a common scale first and the result multiplied back, which keeps it
+    valid for latency in milliseconds.
+    """
+    n = len(diffs)
+    if n < 2:
+        return None
+    mean = math.fsum(diffs) / n
+    sd = math.sqrt(math.fsum((d - mean) ** 2 for d in diffs) / (n - 1))
+    if sd / math.sqrt(n) == 0.0:
+        return None
+    scale = max(1.0, 2.0 * max_drop)
+    drop = detectable_drop_graded(
+        n, sd / scale, power=power, p_threshold=p_threshold, max_drop=max_drop / scale
+    )
+    return drop * scale if math.isfinite(drop) else None
 
 
 def detectable_drop_graded(
