@@ -1,0 +1,1 @@
+{"case_id":"bill-035~casing","trial":0,"output":{"readable":true,"seller":"test kirana stores","gstin":"00ZZZZZ0035Z1ZV","date":"2026-05-16","total":138450,"items":[{"name":"turmeric 1kg","amount":66000},{"name":"salt 1kg","amount":8400},{"name":"sunflower oil 5L","amount":64050}]},"trace":[],"error":null,"latency_ms":217.48469999874942,"cost_usd":0.0,"cached":false}

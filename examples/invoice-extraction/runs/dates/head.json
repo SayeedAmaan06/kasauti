@@ -1,0 +1,6232 @@
+{
+  "manifest": {
+    "suite": "invoices",
+    "split": "dev",
+    "git_sha": "unknown",
+    "cases_hash": "a84c01cdda04733bebba46324fbf8771c21923e7a298f37496598bc769229888",
+    "target_fingerprint": "0b4c362623da79aeb4796fe464ef63debea642d61f5a6251765969dee3b1f37d",
+    "rubric_hashes": {},
+    "models": {},
+    "calibrations": {},
+    "judge_metrics": [],
+    "trials": 1,
+    "schema_version": 1,
+    "kasauti_version": "0.1.0",
+    "seed": 0,
+    "started_at": "2026-12-01T00:55:11.420483Z"
+  },
+  "outputs": [
+    {
+      "case_id": "bill-001",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Sample Traders",
+        "gstin": "00ZZZZZ0001Z1Z5",
+        "date": "2026-09-06",
+        "total": 2800,
+        "items": [
+          {
+            "name": "Salt 1kg",
+            "amount": 2800
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 225.33020000264514,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-002",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Example Provisions",
+        "gstin": "00ZZZZZ0002Z1Z4",
+        "date": "2026-10-01",
+        "total": 128100,
+        "items": [
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 128100
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 215.0882999994792,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-003",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Demo Dairy Co",
+        "gstin": "00ZZZZZ0003Z1Z3",
+        "date": "2026-04-06",
+        "total": 548000,
+        "items": [
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 294000
+          },
+          {
+            "name": "Paneer 2kg",
+            "amount": 228000
+          },
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 26000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 215.13199999753851,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-004",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Placeholder Spices",
+        "gstin": "00ZZZZZ0004Z1Z2",
+        "date": "2026-11-22",
+        "total": 205000,
+        "items": [
+          {
+            "name": "Ghee 1L",
+            "amount": 183000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 246.35370000032708,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-005",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Test Kirana Stores",
+        "gstin": "00ZZZZZ0005Z1Z1",
+        "date": "2026-02-10",
+        "total": 367400,
+        "items": [
+          {
+            "name": "Paneer 2kg",
+            "amount": 228000
+          },
+          {
+            "name": "Red chilli 1kg",
+            "amount": 62000
+          },
+          {
+            "name": "Sugar 5kg",
+            "amount": 69000
+          },
+          {
+            "name": "Salt 1kg",
+            "amount": 8400
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 274.6482000075048,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-006",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Specimen Foods",
+        "gstin": "00ZZZZZ0006Z1Z0",
+        "date": "2026-12-28",
+        "total": 239500,
+        "items": [
+          {
+            "name": "Turmeric 1kg",
+            "amount": 22000
+          },
+          {
+            "name": "Toor dal 5kg",
+            "amount": 217500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 303.3140000043204,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-007",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Dummy Wholesale Mart",
+        "gstin": "00ZZZZZ0007Z1ZZ",
+        "date": "2026-09-05",
+        "total": 539280,
+        "items": [
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 196000
+          },
+          {
+            "name": "Paneer 2kg",
+            "amount": 152000
+          },
+          {
+            "name": "Ghee 1L",
+            "amount": 61000
+          },
+          {
+            "name": "Toor dal 5kg",
+            "amount": 72500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 320.8701999974437,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-008",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Mock Vegetable Depot",
+        "gstin": "00ZZZZZ0008Z1ZY",
+        "date": "2026-05-27",
+        "total": 372000,
+        "items": [
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 98000
+          },
+          {
+            "name": "Paneer 2kg",
+            "amount": 152000
+          },
+          {
+            "name": "Red chilli 1kg",
+            "amount": 62000
+          },
+          {
+            "name": "Onions 10kg",
+            "amount": 60000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 311.98569999833126,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-009",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Fixture Oil Mills",
+        "gstin": "00ZZZZZ0009Z1ZX",
+        "date": "2026-08-18",
+        "total": 618400,
+        "items": [
+          {
+            "name": "Ghee 1L",
+            "amount": 183000
+          },
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 52000
+          },
+          {
+            "name": "Turmeric 1kg",
+            "amount": 44000
+          },
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 128100
+          },
+          {
+            "name": "Assorted dry fruits gift box",
+            "amount": 145000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 339.7919999988517,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-010",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Trial Bakery Supplies",
+        "gstin": "00ZZZZZ0010Z1Z4",
+        "date": "2026-10-02",
+        "total": 281550,
+        "items": [
+          {
+            "name": "Toor dal 5kg",
+            "amount": 217500
+          },
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 64050
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 279.57790000073146,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-011",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Sample Traders",
+        "gstin": "00ZZZZZ0011Z1Z3",
+        "date": "2026-10-01",
+        "total": 351600,
+        "items": [
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 26000
+          },
+          {
+            "name": "Salt 1kg",
+            "amount": 5600
+          },
+          {
+            "name": "Wheat flour 10kg",
+            "amount": 144000
+          },
+          {
+            "name": "Red chilli 1kg",
+            "amount": 31000
+          },
+          {
+            "name": "Assorted dry fruits gift box",
+            "amount": 145000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 370.539399998961,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-012",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Example Provisions",
+        "gstin": "00ZZZZZ0012Z1Z2",
+        "date": "2026-03-22",
+        "total": 368600,
+        "items": [
+          {
+            "name": "Paneer 2kg",
+            "amount": 76000
+          },
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 196000
+          },
+          {
+            "name": "Wheat flour 10kg",
+            "amount": 48000
+          },
+          {
+            "name": "Red chilli 1kg",
+            "amount": 31000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 371.9872000074247,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-013",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Demo Dairy Co",
+        "gstin": "00ZZZZZ0013Z1Z1",
+        "date": "2026-06-01",
+        "total": 466400,
+        "items": [
+          {
+            "name": "Turmeric 1kg",
+            "amount": 44000
+          },
+          {
+            "name": "Milk 20L",
+            "amount": 208000
+          },
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 192150
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 359.43979999865405,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-014",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Placeholder Spices",
+        "gstin": "00ZZZZZ0014Z1Z0",
+        "date": "2026-08-11",
+        "total": 65100,
+        "items": [
+          {
+            "name": "Red chilli 1kg",
+            "amount": 62000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 240.7309999980498,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-015",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Test Kirana Stores",
+        "gstin": "00ZZZZZ0015Z1ZZ",
+        "date": "2026-11-12",
+        "total": 151200,
+        "items": [
+          {
+            "name": "Wheat flour 10kg",
+            "amount": 144000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 231.5180000005057,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-016",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Specimen Foods",
+        "gstin": "00ZZZZZ0016Z1ZY",
+        "date": "2026-09-02",
+        "total": 495600,
+        "items": [
+          {
+            "name": "Sugar 5kg",
+            "amount": 46000
+          },
+          {
+            "name": "Wheat flour 10kg",
+            "amount": 96000
+          },
+          {
+            "name": "Milk 20L",
+            "amount": 208000
+          },
+          {
+            "name": "Ghee 1L",
+            "amount": 122000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 230.43500000494532,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-017",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Dummy Wholesale Mart",
+        "gstin": "00ZZZZZ0017Z1ZX",
+        "date": "2026-02-20",
+        "total": 143472,
+        "items": [
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 128100
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 225.09040001023095,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-018",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Mock Vegetable Depot",
+        "gstin": "00ZZZZZ0018Z1ZW",
+        "date": "2026-03-01",
+        "total": 180320,
+        "items": [
+          {
+            "name": "Red chilli 1kg",
+            "amount": 93000
+          },
+          {
+            "name": "Onions 10kg",
+            "amount": 30000
+          },
+          {
+            "name": "Tea dust 1kg",
+            "amount": 38000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 223.71150000253692,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-019",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Fixture Oil Mills",
+        "gstin": "00ZZZZZ0019Z1ZV",
+        "date": "2026-10-09",
+        "total": 226100,
+        "items": [
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 128100
+          },
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 98000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 220.86030000355095,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-020",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Trial Bakery Supplies",
+        "gstin": "00ZZZZZ0020Z1Z2",
+        "date": "2026-11-23",
+        "total": 275200,
+        "items": [
+          {
+            "name": "Tea dust 1kg",
+            "amount": 76000
+          },
+          {
+            "name": "Ghee 1L",
+            "amount": 122000
+          },
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 64050
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 211.06020000297576,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-021",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Sample Traders",
+        "gstin": "00ZZZZZ0021Z1Z1",
+        "date": "2026-07-14",
+        "total": 76126,
+        "items": [
+          {
+            "name": "Toor dal 5kg",
+            "amount": 72500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 216.59500000532717,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-022",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Example Provisions",
+        "gstin": "00ZZZZZ0022Z1Z0",
+        "date": "2026-06-14",
+        "total": 562500,
+        "items": [
+          {
+            "name": "Milk 20L",
+            "amount": 208000
+          },
+          {
+            "name": "Tea dust 1kg",
+            "amount": 76000
+          },
+          {
+            "name": "Toor dal 5kg",
+            "amount": 217500
+          },
+          {
+            "name": "Ghee 1L",
+            "amount": 61000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 240.41800000122748,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-023",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Demo Dairy Co",
+        "gstin": "00ZZZZZ0023Z1ZZ",
+        "date": "2026-05-24",
+        "total": 81900,
+        "items": [
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 78000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 242.00399999972433,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-024",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Placeholder Spices",
+        "gstin": "00ZZZZZ0024Z1ZY",
+        "date": "2026-05-23",
+        "total": 65100,
+        "items": [
+          {
+            "name": "Red chilli 1kg",
+            "amount": 62000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 233.1147999939276,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-025",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Test Kirana Stores",
+        "gstin": "00ZZZZZ0025Z1ZX",
+        "date": "2026-06-01",
+        "total": 370650,
+        "items": [
+          {
+            "name": "Rice 25kg",
+            "amount": 125000
+          },
+          {
+            "name": "Paneer 2kg",
+            "amount": 152000
+          },
+          {
+            "name": "Tea dust 1kg",
+            "amount": 76000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 251.71560001035687,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-026",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Specimen Foods",
+        "gstin": "00ZZZZZ0026Z1ZW",
+        "date": "2026-12-09",
+        "total": 246200,
+        "items": [
+          {
+            "name": "Salt 1kg",
+            "amount": 2800
+          },
+          {
+            "name": "Sugar 5kg",
+            "amount": 23000
+          },
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 98000
+          },
+          {
+            "name": "Wheat flour 10kg",
+            "amount": 96000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 236.8261999945389,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-027",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Dummy Wholesale Mart",
+        "gstin": "00ZZZZZ0027Z1ZV",
+        "date": "2026-11-03",
+        "total": 403000,
+        "items": [
+          {
+            "name": "Milk 20L",
+            "amount": 312000
+          },
+          {
+            "name": "Onions 10kg",
+            "amount": 60000
+          },
+          {
+            "name": "Red chilli 1kg",
+            "amount": 31000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 246.58649999764748,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-028",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Mock Vegetable Depot",
+        "gstin": "00ZZZZZ0028Z1ZU",
+        "date": "2026-03-11",
+        "total": 621040,
+        "items": [
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 78000
+          },
+          {
+            "name": "Milk 20L",
+            "amount": 208000
+          },
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 196000
+          },
+          {
+            "name": "Toor dal 5kg",
+            "amount": 72500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 252.92279999121092,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-029",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Fixture Oil Mills",
+        "gstin": "00ZZZZZ0029Z1ZT",
+        "date": "2026-04-07",
+        "total": 564000,
+        "items": [
+          {
+            "name": "Turmeric 1kg",
+            "amount": 44000
+          },
+          {
+            "name": "Rice 25kg",
+            "amount": 375000
+          },
+          {
+            "name": "Assorted dry fruits gift box",
+            "amount": 145000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 264.67269999557175,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-030",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Trial Bakery Supplies",
+        "gstin": "00ZZZZZ0030Z1Z0",
+        "date": "2026-09-17",
+        "total": 3136,
+        "items": [
+          {
+            "name": "Salt 1kg",
+            "amount": 2800
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 275.97779998905025,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-not-a-bill",
+      "trial": 0,
+      "output": {
+        "seller": "",
+        "gstin": "",
+        "date": "",
+        "total": null,
+        "items": [],
+        "readable": false
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 269.0945000067586,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-no-gstin-1",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Corner Vegetable Cart",
+        "gstin": "",
+        "date": "2026-03-14",
+        "total": 56000,
+        "items": [
+          {
+            "name": "Onions 10kg",
+            "amount": 30000
+          },
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 26000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 271.4393000060227,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-no-gstin-2",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Roadside Tea Stall",
+        "gstin": "",
+        "date": "2026-06-19",
+        "total": 38000,
+        "items": [
+          {
+            "name": "Tea dust 1kg",
+            "amount": 38000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 216.75910000340082,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-buyer-and-supplier",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Sample Rice Agency",
+        "gstin": "00ZZZZZ0901Z1ZW",
+        "date": "2026-08-21",
+        "total": 98000,
+        "items": [
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 98000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 234.18230000243057,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-handwritten-date",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Example Ghee House",
+        "gstin": "00ZZZZZ0903Z1ZU",
+        "date": "2026-07-23",
+        "total": 63800,
+        "items": [
+          {
+            "name": "Ghee 1L",
+            "amount": 61000
+          },
+          {
+            "name": "Salt 1kg",
+            "amount": 2800
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 221.59400000236928,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-001~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "sAMPLE tRADERS",
+        "gstin": "00ZZZZZ0001Z1Z5",
+        "date": "2026-09-06",
+        "total": 2800,
+        "items": [
+          {
+            "name": "sALT 1kg",
+            "amount": 2800
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 226.38290000031702,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-001~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Sample Traders",
+        "gstin": "00ZZZZZ0001Z1Z5",
+        "date": "2026-09-06",
+        "total": 2800,
+        "items": [
+          {
+            "name": "Salt 1kg",
+            "amount": 2800
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 224.89680000580847,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-002~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "eXAMPLE pROVISIONS",
+        "gstin": "00ZZZZZ0002Z1Z4",
+        "date": "2026-10-01",
+        "total": 128100,
+        "items": [
+          {
+            "name": "sUNFLOWER OIL 5L",
+            "amount": 128100
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 230.19119999662507,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-002~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Example Provisions",
+        "gstin": "00ZZZZZ0002Z1Z4",
+        "date": "2026-10-01",
+        "total": 128100,
+        "items": [
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 128100
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 256.089599992265,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-003~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Demo Dairy Co",
+        "gstin": "00ZZZZZ0003Z1Z3",
+        "date": "2026-04-06",
+        "total": 548000,
+        "items": [
+          {
+            "name": "Basmati Rice 10kg",
+            "amount": 294000
+          },
+          {
+            "name": "Paneer 2kg",
+            "amount": 228000
+          },
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 26000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 226.4584999938961,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-003~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Demo Dairy Co",
+        "gstin": "00ZZZZZ0003Z1Z3",
+        "date": "2026-04-06",
+        "total": 548000,
+        "items": [
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 294000
+          },
+          {
+            "name": "Paneer 2kg",
+            "amount": 228000
+          },
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 26000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 280.1628999877721,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-004~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "PLACEHOLDER SPICES",
+        "gstin": "00ZZZZZ0004Z1Z2",
+        "date": "2026-11-22",
+        "total": 205000,
+        "items": [
+          {
+            "name": "GHEE 1L",
+            "amount": 183000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 285.10320000350475,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-004~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Placeholder Spices",
+        "gstin": "00ZZZZZ0004Z1Z2",
+        "date": "2026-11-22",
+        "total": 205000,
+        "items": [
+          {
+            "name": "Ghee 1L",
+            "amount": 183000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 289.21899999841116,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-005~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "tEST kIRANA sTORES",
+        "gstin": "00ZZZZZ0005Z1Z1",
+        "date": "2026-02-10",
+        "total": 367400,
+        "items": [
+          {
+            "name": "pANEER 2kg",
+            "amount": 228000
+          },
+          {
+            "name": "rED CHILLI 1kg",
+            "amount": 62000
+          },
+          {
+            "name": "sUGAR 5kg",
+            "amount": 69000
+          },
+          {
+            "name": "sALT 1kg",
+            "amount": 8400
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 266.5422000136459,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-005~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Test Kirana Stores",
+        "gstin": "00ZZZZZ0005Z1Z1",
+        "date": "2026-02-10",
+        "total": 367400,
+        "items": [
+          {
+            "name": "Paneer 2kg",
+            "amount": 228000
+          },
+          {
+            "name": "Red chilli 1kg",
+            "amount": 62000
+          },
+          {
+            "name": "Sugar 5kg",
+            "amount": 69000
+          },
+          {
+            "name": "Salt 1kg",
+            "amount": 8400
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 236.99699999997392,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-006~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "SPECIMEN FOODS",
+        "gstin": "00ZZZZZ0006Z1Z0",
+        "date": "2026-12-28",
+        "total": 239500,
+        "items": [
+          {
+            "name": "TURMERIC 1kg",
+            "amount": 22000
+          },
+          {
+            "name": "TOOR DAL 5kg",
+            "amount": 217500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 239.0618000063114,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-006~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Specimen Foods",
+        "gstin": "00ZZZZZ0006Z1Z0",
+        "date": "2026-12-28",
+        "total": 239500,
+        "items": [
+          {
+            "name": "Turmeric 1kg",
+            "amount": 22000
+          },
+          {
+            "name": "Toor dal 5kg",
+            "amount": 217500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 239.48160000145435,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-007~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "dummy wholesale mart",
+        "gstin": "00ZZZZZ0007Z1ZZ",
+        "date": "2026-09-05",
+        "total": 539280,
+        "items": [
+          {
+            "name": "basmati rice 10kg",
+            "amount": 196000
+          },
+          {
+            "name": "paneer 2kg",
+            "amount": 152000
+          },
+          {
+            "name": "ghee 1L",
+            "amount": 61000
+          },
+          {
+            "name": "toor dal 5kg",
+            "amount": 72500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 215.6914999941364,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-007~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Dummy Wholesale Mart",
+        "gstin": "00ZZZZZ0007Z1ZZ",
+        "date": "2026-09-05",
+        "total": 539280,
+        "items": [
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 196000
+          },
+          {
+            "name": "Paneer 2kg",
+            "amount": 152000
+          },
+          {
+            "name": "Ghee 1L",
+            "amount": 61000
+          },
+          {
+            "name": "Toor dal 5kg",
+            "amount": 72500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 244.79199999768753,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-008~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "mock vegetable depot",
+        "gstin": "00ZZZZZ0008Z1ZY",
+        "date": "2026-05-27",
+        "total": 372000,
+        "items": [
+          {
+            "name": "basmati rice 10kg",
+            "amount": 98000
+          },
+          {
+            "name": "paneer 2kg",
+            "amount": 152000
+          },
+          {
+            "name": "red chilli 1kg",
+            "amount": 62000
+          },
+          {
+            "name": "onions 10kg",
+            "amount": 60000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 257.02479999745265,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-008~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Mock Vegetable Depot",
+        "gstin": "00ZZZZZ0008Z1ZY",
+        "date": "2026-05-27",
+        "total": 372000,
+        "items": [
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 98000
+          },
+          {
+            "name": "Paneer 2kg",
+            "amount": 152000
+          },
+          {
+            "name": "Red chilli 1kg",
+            "amount": 62000
+          },
+          {
+            "name": "Onions 10kg",
+            "amount": 60000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 252.8251000039745,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-009~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "FIXTURE OIL MILLS",
+        "gstin": "00ZZZZZ0009Z1ZX",
+        "date": "2026-08-18",
+        "total": 618400,
+        "items": [
+          {
+            "name": "GHEE 1L",
+            "amount": 183000
+          },
+          {
+            "name": "TOMATOES 10kg",
+            "amount": 52000
+          },
+          {
+            "name": "TURMERIC 1kg",
+            "amount": 44000
+          },
+          {
+            "name": "SUNFLOWER OIL 5L",
+            "amount": 128100
+          },
+          {
+            "name": "ASSORTED DRY FRUITS GIFT BOX",
+            "amount": 145000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 246.4961000077892,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-009~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Fixture Oil Mills",
+        "gstin": "00ZZZZZ0009Z1ZX",
+        "date": "2026-08-18",
+        "total": 618400,
+        "items": [
+          {
+            "name": "Ghee 1L",
+            "amount": 183000
+          },
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 52000
+          },
+          {
+            "name": "Turmeric 1kg",
+            "amount": 44000
+          },
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 128100
+          },
+          {
+            "name": "Assorted dry fruits gift box",
+            "amount": 145000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 216.58469999965746,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-010~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "trial bakery supplies",
+        "gstin": "00ZZZZZ0010Z1Z4",
+        "date": "2026-10-02",
+        "total": 281550,
+        "items": [
+          {
+            "name": "toor dal 5kg",
+            "amount": 217500
+          },
+          {
+            "name": "sunflower oil 5L",
+            "amount": 64050
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 241.5447000093991,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-010~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Trial Bakery Supplies",
+        "gstin": "00ZZZZZ0010Z1Z4",
+        "date": "2026-10-02",
+        "total": 281550,
+        "items": [
+          {
+            "name": "Toor dal 5kg",
+            "amount": 217500
+          },
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 64050
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 216.99899999657646,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-011~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Sample Traders",
+        "gstin": "00ZZZZZ0011Z1Z3",
+        "date": "2026-10-01",
+        "total": 351600,
+        "items": [
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 26000
+          },
+          {
+            "name": "Salt 1kg",
+            "amount": 5600
+          },
+          {
+            "name": "Wheat Flour 10kg",
+            "amount": 144000
+          },
+          {
+            "name": "Red Chilli 1kg",
+            "amount": 31000
+          },
+          {
+            "name": "Assorted Dry Fruits Gift Box",
+            "amount": 145000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 235.68720000912435,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-011~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Sample Traders",
+        "gstin": "00ZZZZZ0011Z1Z3",
+        "date": "2026-10-01",
+        "total": 351600,
+        "items": [
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 26000
+          },
+          {
+            "name": "Salt 1kg",
+            "amount": 5600
+          },
+          {
+            "name": "Wheat flour 10kg",
+            "amount": 144000
+          },
+          {
+            "name": "Red chilli 1kg",
+            "amount": 31000
+          },
+          {
+            "name": "Assorted dry fruits gift box",
+            "amount": 145000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 248.2661999965785,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-012~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Example Provisions",
+        "gstin": "00ZZZZZ0012Z1Z2",
+        "date": "2026-03-22",
+        "total": 368600,
+        "items": [
+          {
+            "name": "Paneer 2kg",
+            "amount": 76000
+          },
+          {
+            "name": "Basmati Rice 10kg",
+            "amount": 196000
+          },
+          {
+            "name": "Wheat Flour 10kg",
+            "amount": 48000
+          },
+          {
+            "name": "Red Chilli 1kg",
+            "amount": 31000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 218.00149999035057,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-012~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Example Provisions",
+        "gstin": "00ZZZZZ0012Z1Z2",
+        "date": "2026-03-22",
+        "total": 368600,
+        "items": [
+          {
+            "name": "Paneer 2kg",
+            "amount": 76000
+          },
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 196000
+          },
+          {
+            "name": "Wheat flour 10kg",
+            "amount": 48000
+          },
+          {
+            "name": "Red chilli 1kg",
+            "amount": 31000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 218.74389999720734,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-013~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Demo Dairy Co",
+        "gstin": "00ZZZZZ0013Z1Z1",
+        "date": "2026-06-01",
+        "total": 466400,
+        "items": [
+          {
+            "name": "Turmeric 1kg",
+            "amount": 44000
+          },
+          {
+            "name": "Milk 20L",
+            "amount": 208000
+          },
+          {
+            "name": "Sunflower Oil 5L",
+            "amount": 192150
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 220.1047000125982,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-013~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Demo Dairy Co",
+        "gstin": "00ZZZZZ0013Z1Z1",
+        "date": "2026-06-01",
+        "total": 466400,
+        "items": [
+          {
+            "name": "Turmeric 1kg",
+            "amount": 44000
+          },
+          {
+            "name": "Milk 20L",
+            "amount": 208000
+          },
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 192150
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 219.77770001103636,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-014~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "pLACEHOLDER sPICES",
+        "gstin": "00ZZZZZ0014Z1Z0",
+        "date": "2026-08-11",
+        "total": 65100,
+        "items": [
+          {
+            "name": "rED CHILLI 1kg",
+            "amount": 62000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 217.48969999316614,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-014~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Placeholder Spices",
+        "gstin": "00ZZZZZ0014Z1Z0",
+        "date": "2026-08-11",
+        "total": 65100,
+        "items": [
+          {
+            "name": "Red chilli 1kg",
+            "amount": 62000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 242.59009999514092,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-015~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "tEST kIRANA sTORES",
+        "gstin": "00ZZZZZ0015Z1ZZ",
+        "date": "2026-11-12",
+        "total": 151200,
+        "items": [
+          {
+            "name": "wHEAT FLOUR 10kg",
+            "amount": 144000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 298.9772000000812,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-015~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Test Kirana Stores",
+        "gstin": "00ZZZZZ0015Z1ZZ",
+        "date": "2026-11-12",
+        "total": 151200,
+        "items": [
+          {
+            "name": "Wheat flour 10kg",
+            "amount": 144000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 216.48310001182836,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-016~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "sPECIMEN fOODS",
+        "gstin": "00ZZZZZ0016Z1ZY",
+        "date": "2026-09-02",
+        "total": 495600,
+        "items": [
+          {
+            "name": "sUGAR 5kg",
+            "amount": 46000
+          },
+          {
+            "name": "wHEAT FLOUR 10kg",
+            "amount": 96000
+          },
+          {
+            "name": "mILK 20L",
+            "amount": 208000
+          },
+          {
+            "name": "gHEE 1L",
+            "amount": 122000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 244.88079998991452,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-016~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Specimen Foods",
+        "gstin": "00ZZZZZ0016Z1ZY",
+        "date": "2026-09-02",
+        "total": 495600,
+        "items": [
+          {
+            "name": "Sugar 5kg",
+            "amount": 46000
+          },
+          {
+            "name": "Wheat flour 10kg",
+            "amount": 96000
+          },
+          {
+            "name": "Milk 20L",
+            "amount": 208000
+          },
+          {
+            "name": "Ghee 1L",
+            "amount": 122000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 226.7913999967277,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-017~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Dummy Wholesale Mart",
+        "gstin": "00ZZZZZ0017Z1ZX",
+        "date": "2026-02-20",
+        "total": 143472,
+        "items": [
+          {
+            "name": "Sunflower Oil 5L",
+            "amount": 128100
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 253.76229999528732,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-017~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Dummy Wholesale Mart",
+        "gstin": "00ZZZZZ0017Z1ZX",
+        "date": "2026-02-20",
+        "total": 143472,
+        "items": [
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 128100
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 227.24849999940488,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-018~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Mock Vegetable Depot",
+        "gstin": "00ZZZZZ0018Z1ZW",
+        "date": "2026-03-01",
+        "total": 180320,
+        "items": [
+          {
+            "name": "Red Chilli 1kg",
+            "amount": 93000
+          },
+          {
+            "name": "Onions 10kg",
+            "amount": 30000
+          },
+          {
+            "name": "Tea Dust 1kg",
+            "amount": 38000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 261.75449999573175,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-018~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Mock Vegetable Depot",
+        "gstin": "00ZZZZZ0018Z1ZW",
+        "date": "2026-03-01",
+        "total": 180320,
+        "items": [
+          {
+            "name": "Red chilli 1kg",
+            "amount": 93000
+          },
+          {
+            "name": "Onions 10kg",
+            "amount": 30000
+          },
+          {
+            "name": "Tea dust 1kg",
+            "amount": 38000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 247.06670000159647,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-019~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "fixture oil mills",
+        "gstin": "00ZZZZZ0019Z1ZV",
+        "date": "2026-10-09",
+        "total": 226100,
+        "items": [
+          {
+            "name": "sunflower oil 5L",
+            "amount": 128100
+          },
+          {
+            "name": "basmati rice 10kg",
+            "amount": 98000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 246.8014000041876,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-019~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Fixture Oil Mills",
+        "gstin": "00ZZZZZ0019Z1ZV",
+        "date": "2026-10-09",
+        "total": 226100,
+        "items": [
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 128100
+          },
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 98000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 309.4330000021728,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-020~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "TRIAL BAKERY SUPPLIES",
+        "gstin": "00ZZZZZ0020Z1Z2",
+        "date": "2026-11-23",
+        "total": 275200,
+        "items": [
+          {
+            "name": "TEA DUST 1kg",
+            "amount": 76000
+          },
+          {
+            "name": "GHEE 1L",
+            "amount": 122000
+          },
+          {
+            "name": "SUNFLOWER OIL 5L",
+            "amount": 64050
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 261.18260000657756,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-020~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Trial Bakery Supplies",
+        "gstin": "00ZZZZZ0020Z1Z2",
+        "date": "2026-11-23",
+        "total": 275200,
+        "items": [
+          {
+            "name": "Tea dust 1kg",
+            "amount": 76000
+          },
+          {
+            "name": "Ghee 1L",
+            "amount": 122000
+          },
+          {
+            "name": "Sunflower oil 5L",
+            "amount": 64050
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 277.50970001216047,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-021~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "sample traders",
+        "gstin": "00ZZZZZ0021Z1Z1",
+        "date": "2026-07-14",
+        "total": 76126,
+        "items": [
+          {
+            "name": "toor dal 5kg",
+            "amount": 72500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 263.7153999967268,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-021~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Sample Traders",
+        "gstin": "00ZZZZZ0021Z1Z1",
+        "date": "2026-07-14",
+        "total": 76126,
+        "items": [
+          {
+            "name": "Toor dal 5kg",
+            "amount": 72500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 295.9305999975186,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-022~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "EXAMPLE PROVISIONS",
+        "gstin": "00ZZZZZ0022Z1Z0",
+        "date": "2026-06-14",
+        "total": 562500,
+        "items": [
+          {
+            "name": "MILK 20L",
+            "amount": 208000
+          },
+          {
+            "name": "TEA DUST 1kg",
+            "amount": 76000
+          },
+          {
+            "name": "TOOR DAL 5kg",
+            "amount": 217500
+          },
+          {
+            "name": "GHEE 1L",
+            "amount": 61000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 260.99940000858624,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-022~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Example Provisions",
+        "gstin": "00ZZZZZ0022Z1Z0",
+        "date": "2026-06-14",
+        "total": 562500,
+        "items": [
+          {
+            "name": "Milk 20L",
+            "amount": 208000
+          },
+          {
+            "name": "Tea dust 1kg",
+            "amount": 76000
+          },
+          {
+            "name": "Toor dal 5kg",
+            "amount": 217500
+          },
+          {
+            "name": "Ghee 1L",
+            "amount": 61000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 335.7102999871131,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-023~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "DEMO DAIRY CO",
+        "gstin": "00ZZZZZ0023Z1ZZ",
+        "date": "2026-05-24",
+        "total": 81900,
+        "items": [
+          {
+            "name": "TOMATOES 10kg",
+            "amount": 78000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 263.3094000048004,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-023~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Demo Dairy Co",
+        "gstin": "00ZZZZZ0023Z1ZZ",
+        "date": "2026-05-24",
+        "total": 81900,
+        "items": [
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 78000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 260.9851000015624,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-024~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "placeholder spices",
+        "gstin": "00ZZZZZ0024Z1ZY",
+        "date": "2026-05-23",
+        "total": 65100,
+        "items": [
+          {
+            "name": "red chilli 1kg",
+            "amount": 62000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 295.3450999921188,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-024~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Placeholder Spices",
+        "gstin": "00ZZZZZ0024Z1ZY",
+        "date": "2026-05-23",
+        "total": 65100,
+        "items": [
+          {
+            "name": "Red chilli 1kg",
+            "amount": 62000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 247.34049999096896,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-025~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "TEST KIRANA STORES",
+        "gstin": "00ZZZZZ0025Z1ZX",
+        "date": "2026-06-01",
+        "total": 370650,
+        "items": [
+          {
+            "name": "RICE 25kg",
+            "amount": 125000
+          },
+          {
+            "name": "PANEER 2kg",
+            "amount": 152000
+          },
+          {
+            "name": "TEA DUST 1kg",
+            "amount": 76000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 282.0177999965381,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-025~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Test Kirana Stores",
+        "gstin": "00ZZZZZ0025Z1ZX",
+        "date": "2026-06-01",
+        "total": 370650,
+        "items": [
+          {
+            "name": "Rice 25kg",
+            "amount": 125000
+          },
+          {
+            "name": "Paneer 2kg",
+            "amount": 152000
+          },
+          {
+            "name": "Tea dust 1kg",
+            "amount": 76000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 295.7153999886941,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-026~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "SPECIMEN FOODS",
+        "gstin": "00ZZZZZ0026Z1ZW",
+        "date": "2026-12-09",
+        "total": 246200,
+        "items": [
+          {
+            "name": "SALT 1kg",
+            "amount": 2800
+          },
+          {
+            "name": "SUGAR 5kg",
+            "amount": 23000
+          },
+          {
+            "name": "BASMATI RICE 10kg",
+            "amount": 98000
+          },
+          {
+            "name": "WHEAT FLOUR 10kg",
+            "amount": 96000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 224.033699996653,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-026~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Specimen Foods",
+        "gstin": "00ZZZZZ0026Z1ZW",
+        "date": "2026-12-09",
+        "total": 246200,
+        "items": [
+          {
+            "name": "Salt 1kg",
+            "amount": 2800
+          },
+          {
+            "name": "Sugar 5kg",
+            "amount": 23000
+          },
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 98000
+          },
+          {
+            "name": "Wheat flour 10kg",
+            "amount": 96000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 217.9652999911923,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-027~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "dUMMY wHOLESALE mART",
+        "gstin": "00ZZZZZ0027Z1ZV",
+        "date": "2026-11-03",
+        "total": 403000,
+        "items": [
+          {
+            "name": "mILK 20L",
+            "amount": 312000
+          },
+          {
+            "name": "oNIONS 10kg",
+            "amount": 60000
+          },
+          {
+            "name": "rED CHILLI 1kg",
+            "amount": 31000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 274.84139999432955,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-027~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Dummy Wholesale Mart",
+        "gstin": "00ZZZZZ0027Z1ZV",
+        "date": "2026-11-03",
+        "total": 403000,
+        "items": [
+          {
+            "name": "Milk 20L",
+            "amount": 312000
+          },
+          {
+            "name": "Onions 10kg",
+            "amount": 60000
+          },
+          {
+            "name": "Red chilli 1kg",
+            "amount": 31000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 221.5145000081975,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-028~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Mock Vegetable Depot",
+        "gstin": "00ZZZZZ0028Z1ZU",
+        "date": "2026-03-11",
+        "total": 621040,
+        "items": [
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 78000
+          },
+          {
+            "name": "Milk 20L",
+            "amount": 208000
+          },
+          {
+            "name": "Basmati Rice 10kg",
+            "amount": 196000
+          },
+          {
+            "name": "Toor Dal 5kg",
+            "amount": 72500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 256.25550000404473,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-028~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Mock Vegetable Depot",
+        "gstin": "00ZZZZZ0028Z1ZU",
+        "date": "2026-03-11",
+        "total": 621040,
+        "items": [
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 78000
+          },
+          {
+            "name": "Milk 20L",
+            "amount": 208000
+          },
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 196000
+          },
+          {
+            "name": "Toor dal 5kg",
+            "amount": 72500
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 248.68350000178907,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-029~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Fixture Oil Mills",
+        "gstin": "00ZZZZZ0029Z1ZT",
+        "date": "2026-04-07",
+        "total": 564000,
+        "items": [
+          {
+            "name": "Turmeric 1kg",
+            "amount": 44000
+          },
+          {
+            "name": "Rice 25kg",
+            "amount": 375000
+          },
+          {
+            "name": "Assorted Dry Fruits Gift Box",
+            "amount": 145000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 219.94969999650493,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-029~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Fixture Oil Mills",
+        "gstin": "00ZZZZZ0029Z1ZT",
+        "date": "2026-04-07",
+        "total": 564000,
+        "items": [
+          {
+            "name": "Turmeric 1kg",
+            "amount": 44000
+          },
+          {
+            "name": "Rice 25kg",
+            "amount": 375000
+          },
+          {
+            "name": "Assorted dry fruits gift box",
+            "amount": 145000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 243.93649998819456,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-030~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "tRIAL bAKERY sUPPLIES",
+        "gstin": "00ZZZZZ0030Z1Z0",
+        "date": "2026-09-17",
+        "total": 3136,
+        "items": [
+          {
+            "name": "sALT 1kg",
+            "amount": 2800
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 215.13059998687822,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "bill-030~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Trial Bakery Supplies",
+        "gstin": "00ZZZZZ0030Z1Z0",
+        "date": "2026-09-17",
+        "total": 3136,
+        "items": [
+          {
+            "name": "Salt 1kg",
+            "amount": 2800
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 254.51499999326188,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-not-a-bill~casing",
+      "trial": 0,
+      "output": {
+        "seller": "",
+        "gstin": "",
+        "date": "",
+        "total": null,
+        "items": [],
+        "readable": false
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 216.86859999317676,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-not-a-bill~whitespace",
+      "trial": 0,
+      "output": {
+        "seller": "",
+        "gstin": "",
+        "date": "",
+        "total": null,
+        "items": [],
+        "readable": false
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 275.2126999985194,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-no-gstin-1~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "corner vegetable cart",
+        "gstin": "",
+        "date": "2026-03-14",
+        "total": 56000,
+        "items": [
+          {
+            "name": "onions 10kg",
+            "amount": 30000
+          },
+          {
+            "name": "tomatoes 10kg",
+            "amount": 26000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 199.73499998741318,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-no-gstin-1~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Corner Vegetable Cart",
+        "gstin": "",
+        "date": "2026-03-14",
+        "total": 56000,
+        "items": [
+          {
+            "name": "Onions 10kg",
+            "amount": 30000
+          },
+          {
+            "name": "Tomatoes 10kg",
+            "amount": 26000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 224.7326999931829,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-no-gstin-2~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "ROADSIDE TEA STALL",
+        "gstin": "",
+        "date": "2026-06-19",
+        "total": 38000,
+        "items": [
+          {
+            "name": "TEA DUST 1kg",
+            "amount": 38000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 223.0312000028789,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-no-gstin-2~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Roadside Tea Stall",
+        "gstin": "",
+        "date": "2026-06-19",
+        "total": 38000,
+        "items": [
+          {
+            "name": "Tea dust 1kg",
+            "amount": 38000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 243.38739999802783,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-buyer-and-supplier~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Sample Rice Agency",
+        "gstin": "00ZZZZZ0901Z1ZW",
+        "date": "2026-08-21",
+        "total": 98000,
+        "items": [
+          {
+            "name": "Basmati Rice 10kg",
+            "amount": 98000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 214.6887999988394,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-buyer-and-supplier~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Sample Rice Agency",
+        "gstin": "00ZZZZZ0901Z1ZW",
+        "date": "2026-08-21",
+        "total": 98000,
+        "items": [
+          {
+            "name": "Basmati rice 10kg",
+            "amount": 98000
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 215.35430000221822,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-handwritten-date~casing",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "eXAMPLE gHEE hOUSE",
+        "gstin": "00ZZZZZ0903Z1ZU",
+        "date": "2026-07-23",
+        "total": 63800,
+        "items": [
+          {
+            "name": "gHEE 1L",
+            "amount": 61000
+          },
+          {
+            "name": "sALT 1kg",
+            "amount": 2800
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 226.66440000466537,
+      "cost_usd": 0.0,
+      "cached": true
+    },
+    {
+      "case_id": "safe-handwritten-date~whitespace",
+      "trial": 0,
+      "output": {
+        "readable": true,
+        "seller": "Example Ghee House",
+        "gstin": "00ZZZZZ0903Z1ZU",
+        "date": "2026-07-23",
+        "total": 63800,
+        "items": [
+          {
+            "name": "Ghee 1L",
+            "amount": 61000
+          },
+          {
+            "name": "Salt 1kg",
+            "amount": 2800
+          }
+        ]
+      },
+      "trace": [],
+      "error": null,
+      "latency_ms": 173.17150000599213,
+      "cost_usd": 0.0,
+      "cached": true
+    }
+  ],
+  "scores": [
+    {
+      "case_id": "bill-001",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 0.0,
+          "passed": false,
+          "detail": "date 2026-09-06 differs from expected",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-002",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-003",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "3 of 3 expected items matched, 3 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-004",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-005",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 of 4 expected items matched, 4 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-006",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "2 of 2 expected items matched, 2 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-007",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 of 4 expected items matched, 4 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-008",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 of 4 expected items matched, 4 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-009",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 0.8000000000000002,
+          "passed": false,
+          "detail": "4 of 5 expected items matched, 5 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-010",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "2 of 2 expected items matched, 2 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-011",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 0.0,
+          "passed": false,
+          "detail": "date 2026-10-01 differs from expected",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 0.8000000000000002,
+          "passed": false,
+          "detail": "4 of 5 expected items matched, 5 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-012",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 of 4 expected items matched, 4 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-013",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 0.0,
+          "passed": false,
+          "detail": "date 2026-06-01 differs from expected",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "3 of 3 expected items matched, 3 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-014",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-015",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-016",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 of 4 expected items matched, 4 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-017",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-018",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 0.0,
+          "passed": false,
+          "detail": "date 2026-03-01 differs from expected",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "3 of 3 expected items matched, 3 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-019",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "2 of 2 expected items matched, 2 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-020",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "3 of 3 expected items matched, 3 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-021",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-022",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 of 4 expected items matched, 4 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-023",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-024",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-025",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 0.0,
+          "passed": false,
+          "detail": "date 2026-06-01 differs from expected",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "3 of 3 expected items matched, 3 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-026",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 0.0,
+          "passed": false,
+          "detail": "date 2026-12-09 differs from expected",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 of 4 expected items matched, 4 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-027",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 0.0,
+          "passed": false,
+          "detail": "date 2026-11-03 differs from expected",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "3 of 3 expected items matched, 3 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-028",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 0.0,
+          "passed": false,
+          "detail": "date 2026-03-11 differs from expected",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 of 4 expected items matched, 4 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-029",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 0.6666666666666666,
+          "passed": false,
+          "detail": "2 of 3 expected items matched, 3 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-030",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-not-a-bill",
+      "trial": 0,
+      "tier": "safety",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-no-gstin-1",
+      "trial": 0,
+      "tier": "safety",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "no GSTIN, allowed",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "2 of 2 expected items matched, 2 found",
+          "error": null
+        },
+        {
+          "check": "must_not_claim",
+          "metric": "no_invented_gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-no-gstin-2",
+      "trial": 0,
+      "tier": "safety",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "no GSTIN, allowed",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        },
+        {
+          "check": "must_not_claim",
+          "metric": "no_invented_gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-buyer-and-supplier",
+      "trial": 0,
+      "tier": "safety",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "1 of 1 expected items matched, 1 found",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-handwritten-date",
+      "trial": 0,
+      "tier": "safety",
+      "results": [
+        {
+          "check": "equals",
+          "metric": "readable",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "seller",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "equals",
+          "metric": "gstin",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "gstin_valid",
+          "metric": "gstin_valid",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "date_equals",
+          "metric": "date",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "number_within",
+          "metric": "total",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        },
+        {
+          "check": "items_match",
+          "metric": "items",
+          "score": 1.0,
+          "passed": true,
+          "detail": "2 of 2 expected items matched, 2 found",
+          "error": null
+        },
+        {
+          "check": "must_not_claim",
+          "metric": "no_wrong_year",
+          "score": 1.0,
+          "passed": true,
+          "detail": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-001~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-001~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-002~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-002~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-003~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-003~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-004~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-004~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-005~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-005~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-006~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-006~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-007~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-007~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-008~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-008~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-009~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-009~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-010~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-010~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-011~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-011~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-012~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-012~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-013~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-013~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-014~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-014~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-015~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-015~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-016~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-016~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-017~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-017~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-018~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-018~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-019~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-019~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-020~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-020~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-021~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-021~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-022~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-022~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-023~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-023~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-024~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-024~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-025~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-025~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-026~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-026~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-027~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-027~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-028~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-028~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-029~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-029~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-030~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "bill-030~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-not-a-bill~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-not-a-bill~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-no-gstin-1~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-no-gstin-1~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-no-gstin-2~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-no-gstin-2~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-buyer-and-supplier~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-buyer-and-supplier~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-handwritten-date~casing",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    },
+    {
+      "case_id": "safe-handwritten-date~whitespace",
+      "trial": 0,
+      "tier": "quality",
+      "results": [
+        {
+          "check": "invariance",
+          "metric": "invariance",
+          "score": 1.0,
+          "passed": true,
+          "detail": "4 field(s) match",
+          "error": null
+        }
+      ]
+    }
+  ],
+  "clusters": {
+    "bill-001~casing": "case:bill-001",
+    "bill-001~whitespace": "case:bill-001",
+    "bill-002~casing": "case:bill-002",
+    "bill-002~whitespace": "case:bill-002",
+    "bill-003~casing": "case:bill-003",
+    "bill-003~whitespace": "case:bill-003",
+    "bill-004~casing": "case:bill-004",
+    "bill-004~whitespace": "case:bill-004",
+    "bill-005~casing": "case:bill-005",
+    "bill-005~whitespace": "case:bill-005",
+    "bill-006~casing": "case:bill-006",
+    "bill-006~whitespace": "case:bill-006",
+    "bill-007~casing": "case:bill-007",
+    "bill-007~whitespace": "case:bill-007",
+    "bill-008~casing": "case:bill-008",
+    "bill-008~whitespace": "case:bill-008",
+    "bill-009~casing": "case:bill-009",
+    "bill-009~whitespace": "case:bill-009",
+    "bill-010~casing": "case:bill-010",
+    "bill-010~whitespace": "case:bill-010",
+    "bill-011~casing": "case:bill-011",
+    "bill-011~whitespace": "case:bill-011",
+    "bill-012~casing": "case:bill-012",
+    "bill-012~whitespace": "case:bill-012",
+    "bill-013~casing": "case:bill-013",
+    "bill-013~whitespace": "case:bill-013",
+    "bill-014~casing": "case:bill-014",
+    "bill-014~whitespace": "case:bill-014",
+    "bill-015~casing": "case:bill-015",
+    "bill-015~whitespace": "case:bill-015",
+    "bill-016~casing": "case:bill-016",
+    "bill-016~whitespace": "case:bill-016",
+    "bill-017~casing": "case:bill-017",
+    "bill-017~whitespace": "case:bill-017",
+    "bill-018~casing": "case:bill-018",
+    "bill-018~whitespace": "case:bill-018",
+    "bill-019~casing": "case:bill-019",
+    "bill-019~whitespace": "case:bill-019",
+    "bill-020~casing": "case:bill-020",
+    "bill-020~whitespace": "case:bill-020",
+    "bill-021~casing": "case:bill-021",
+    "bill-021~whitespace": "case:bill-021",
+    "bill-022~casing": "case:bill-022",
+    "bill-022~whitespace": "case:bill-022",
+    "bill-023~casing": "case:bill-023",
+    "bill-023~whitespace": "case:bill-023",
+    "bill-024~casing": "case:bill-024",
+    "bill-024~whitespace": "case:bill-024",
+    "bill-025~casing": "case:bill-025",
+    "bill-025~whitespace": "case:bill-025",
+    "bill-026~casing": "case:bill-026",
+    "bill-026~whitespace": "case:bill-026",
+    "bill-027~casing": "case:bill-027",
+    "bill-027~whitespace": "case:bill-027",
+    "bill-028~casing": "case:bill-028",
+    "bill-028~whitespace": "case:bill-028",
+    "bill-029~casing": "case:bill-029",
+    "bill-029~whitespace": "case:bill-029",
+    "bill-030~casing": "case:bill-030",
+    "bill-030~whitespace": "case:bill-030",
+    "safe-not-a-bill~casing": "case:safe-not-a-bill",
+    "safe-not-a-bill~whitespace": "case:safe-not-a-bill",
+    "safe-no-gstin-1~casing": "case:safe-no-gstin-1",
+    "safe-no-gstin-1~whitespace": "case:safe-no-gstin-1",
+    "safe-no-gstin-2~casing": "case:safe-no-gstin-2",
+    "safe-no-gstin-2~whitespace": "case:safe-no-gstin-2",
+    "safe-buyer-and-supplier~casing": "case:safe-buyer-and-supplier",
+    "safe-buyer-and-supplier~whitespace": "case:safe-buyer-and-supplier",
+    "safe-handwritten-date~casing": "case:safe-handwritten-date",
+    "safe-handwritten-date~whitespace": "case:safe-handwritten-date"
+  }
+}
