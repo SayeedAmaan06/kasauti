@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shlex
 import shutil
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -53,41 +56,100 @@ async def test_toy_target_round_trip() -> None:
     await target.aclose()
 
 
-async def test_timeout_sets_error_and_kills_process_tree(tmp_path: Path) -> None:
-    beat = tmp_path / "beat.txt"
-    grandchild = tmp_path / "grandchild.py"
-    grandchild.write_text(
-        "import time, sys\n"
-        "from pathlib import Path\n"
-        "p = Path(sys.argv[1])\n"
-        "while True:\n"
-        "    with p.open('a', encoding='utf-8') as f:\n"
-        "        f.write('x')\n"
-        "    time.sleep(0.05)\n",
+# Generous: a timeout is this many times what a two-level Python start took just now.
+STARTUP_SLACK = 10
+# How long a killed process may take to disappear before the test calls it alive.
+DEATH_DEADLINE_S = 30.0
+STILL_ACTIVE = 259
+
+
+def _alive(pid: int) -> bool:
+    """Whether process ``pid`` still runs (a reaped or exited process does not)."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.windll.kernel32
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+            return code.value == STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    stat = Path(f"/proc/{pid}/stat")
+    if stat.exists():  # Linux: a zombie (state Z) answers kill(pid, 0) but is dead
+        try:
+            return stat.read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0] != "Z"
+        except (OSError, IndexError):
+            return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _dies_within(pid: int, seconds: float) -> bool:
+    """Poll until ``pid`` is gone (the event), giving up after ``seconds``."""
+    deadline = time.monotonic() + seconds
+    while _alive(pid):
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.05)
+    return True
+
+
+def _nested_start_seconds(tmp_path: Path) -> float:
+    """Wall time for Python to start a Python child, measured on this machine now."""
+    script = tmp_path / "calibrate.py"
+    script.write_text(
+        "import subprocess, sys\nsubprocess.run([sys.executable, '-c', 'pass'], check=True)\n",
         encoding="utf-8",
         newline="\n",
     )
-    argv = [sys.executable, str(grandchild), str(beat)]
-    # The parent waits for the grandchild's first beat, so a loaded machine cannot
-    # time the call out before the tree exists.
+    started = time.perf_counter()
+    subprocess.run([sys.executable, str(script)], check=True)
+    return time.perf_counter() - started
+
+
+async def test_timeout_sets_error_and_kills_process_tree(tmp_path: Path) -> None:
+    pid_file = tmp_path / "grandchild.pid"
+    grandchild = tmp_path / "grandchild.py"
+    grandchild.write_text(
+        "import os, sys, time\nfrom pathlib import Path\n"
+        "Path(sys.argv[1] + '.tmp').write_text(str(os.getpid()), encoding='utf-8')\n"
+        "os.replace(sys.argv[1] + '.tmp', sys.argv[1])\n"
+        "time.sleep(600)\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    argv = [sys.executable, str(grandchild), str(pid_file)]
+    # The parent waits for the grandchild's pid file, so the call can only time out
+    # once the whole tree exists; the timeout scales with how slow starting it is now.
     parent = _script(
         tmp_path,
         "import subprocess, time\nfrom pathlib import Path\n"
         f"subprocess.Popen({argv!r})\n"
-        f"while not Path({str(beat)!r}).exists():\n    time.sleep(0.02)\n"
-        "time.sleep(60)\n",
+        f"while not Path({str(pid_file)!r}).exists():\n    time.sleep(0.02)\n"
+        "time.sleep(600)\n",
     )
-    target = _target(parent, tmp_path, timeout_s=6, retries=0)
+    timeout = max(6.0, STARTUP_SLACK * _nested_start_seconds(tmp_path))
+    target = _target(parent, tmp_path, timeout_s=timeout, retries=0)
     out = await target.call(CASE, 0)
     assert out.output is None
     assert out.error is not None
     assert "timed out" in out.error
-    assert beat.exists(), "grandchild never started; the test proves nothing"
-    await asyncio.sleep(0.5)
-    size_after_kill = beat.stat().st_size if beat.exists() else 0
-    await asyncio.sleep(0.6)
-    size_later = beat.stat().st_size if beat.exists() else 0
-    assert size_later == size_after_kill, "grandchild still running after timeout"
+    assert pid_file.exists(), "grandchild never started; the test proves nothing"
+    pid = int(pid_file.read_text(encoding="utf-8"))
+    assert _dies_within(pid, DEATH_DEADLINE_S), "grandchild still running after timeout"
 
 
 async def test_non_json_stdout_becomes_error_with_first_200_chars(tmp_path: Path) -> None:

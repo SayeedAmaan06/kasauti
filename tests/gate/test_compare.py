@@ -275,7 +275,8 @@ def test_tiny_binary_suite_never_reports_infinity() -> None:
     run = scored_run(passes("c", 3))
     for d in compare(run, run, GATE).deltas:
         assert d.detectable_drop is None or math.isfinite(d.detectable_drop)
-        assert all(math.isfinite(v) for v in (d.base, d.head, d.delta, d.low, d.high))
+        bounds = [v for v in (d.low, d.high) if v is not None]
+        assert all(math.isfinite(v) for v in (d.base, d.head, d.delta, *bounds))
 
 
 def test_trial_scores_average_per_case_and_pass_k_needs_every_trial() -> None:

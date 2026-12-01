@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -12,6 +13,8 @@ from kasauti.targets.python import PythonTarget
 from kasauti.targets.retry import backoff_delay
 
 CASE = Case(id="c1", input={"x": 1})
+# A timeout is this many times what one good attempt took just now.
+ATTEMPT_SLACK = 10
 
 FLAKY = """
 import json, sys, time
@@ -25,7 +28,7 @@ if n < failures:
     if mode == "exit":
         sys.exit(5)
     if mode == "hang":
-        time.sleep(30)
+        time.sleep(600)  # killed by the timeout long before
     if mode == "text":
         print("not json")
         sys.exit(0)
@@ -78,12 +81,26 @@ async def test_command_gives_up_after_retries(tmp_path: Path) -> None:
     assert counter.read_text() == "3"
 
 
+async def _attempt_seconds(tmp_path: Path) -> float:
+    """Wall time of one successful attempt of the flaky script, on this machine now."""
+    probe = tmp_path / "probe"
+    probe.mkdir()
+    target, _ = _flaky(probe, "exit", 0, retries=0)
+    started = time.perf_counter()
+    out = await target.call(CASE, 0)
+    assert out.error is None
+    return time.perf_counter() - started
+
+
 async def test_command_retries_a_timeout(tmp_path: Path) -> None:
-    # Long enough for a slow CI runner to start Python on the second attempt.
-    target, _ = _flaky(tmp_path, "hang", 1, retries=1, timeout_s=4.0)
+    # The one timeout covers the hung attempt and the good one, so it scales with how
+    # long a good attempt takes on this machine right now (a loaded CI runner included).
+    timeout = max(4.0, ATTEMPT_SLACK * await _attempt_seconds(tmp_path))
+    target, counter = _flaky(tmp_path, "hang", 1, retries=1, timeout_s=timeout)
     out = await target.call(CASE, 0)
     assert out.error is None
     assert out.output == {"attempt": 1}
+    assert counter.read_text() == "2"
 
 
 async def test_command_never_retries_successful_non_json(tmp_path: Path) -> None:

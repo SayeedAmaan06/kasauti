@@ -9,7 +9,8 @@ rules are members of that family too. Safety, ``min``, ``max`` and the error rul
 outside it. A gated metric with no head results fails. A judge-corrected metric fails
 on a drop only when its corrected interval also lies wholly on the worse side of zero,
 because ``p_worse`` does not include the calibration uncertainty; otherwise it warns. A
-safety-tier case present in base and absent from head warns. ``min_pass_k`` and
+safety-tier case present in base and absent from head (``Comparison.safety_removed``)
+warns. ``min_pass_k`` and
 ``min_consistency`` are floors outside the step-down; with one trial they only warn.
 When no gated comparison rule could be applied (no base run, or every one skipped) the
 first reason says so. Each reason appears once.
@@ -22,7 +23,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from kasauti.compare import NO_BASE_REASON, REMOVED_SAFETY_NOTE
+from kasauti.aggregate import removed_safety_note
+from kasauti.compare import NO_BASE_REASON
 from kasauti.models import (
     EXIT_ERROR,
     EXIT_FAIL,
@@ -72,7 +74,8 @@ def decide(
         return Verdict(status="error", reasons=[reason], exit_code=EXIT_ERROR)
     by_metric = {d.metric: d for d in cmp.deltas}
     findings = [_Finding("fail", f"safety: {failure}") for failure in cmp.safety_failures]
-    findings += [_Finding("warn", n) for n in cmp.notes if n.startswith(REMOVED_SAFETY_NOTE)]
+    if cmp.safety_removed:
+        findings.append(_Finding("warn", removed_safety_note(cmp.safety_removed)))
     summary = _skip_summary(by_metric, gate)
     findings += _rule_findings(by_metric, gate)
     findings += _drop_findings(by_metric, gate, quiet=summary is not None)

@@ -12,9 +12,11 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass
 from typing import NamedTuple
 
 from kasauti.models import COST_METRIC, LATENCY_METRIC, CaseScore, MetricDelta, RunResult
+from kasauti.stats.power import detectable_drop
 from kasauti.stats.reliability import outcome_consistency, pass_k
 
 # Metrics derived from every output rather than scored by a check.
@@ -115,6 +117,21 @@ def derived_case_values(run: RunResult, metric: str) -> dict[str, float]:
             value = out.cost_usd if metric == COST_METRIC else out.latency_ms
             values[out.case_id].append(float(value))
     return {case_id: _mean(v) for case_id, v in values.items()}
+
+
+def case_values(run: RunResult, metric: str, *, judge: bool = False) -> dict[str, float]:
+    """``derived_case_values`` for cost and latency, else ``metric_case_values``."""
+    if metric in DERIVED_METRICS:
+        return derived_case_values(run, metric)
+    return metric_case_values(run, metric, judge=judge)
+
+
+def judge_changed(metric: str, base: RunResult, head: RunResult) -> bool:
+    """Whether the judge behind ``metric`` has another rubric or model in head than in base."""
+    key = f"judge:{metric}"
+    b, h = base.manifest, head.manifest
+    rubric_moved = b.rubric_hashes.get(metric) != h.rubric_hashes.get(metric)
+    return rubric_moved or b.models.get(key) != h.models.get(key)
 
 
 def unit_key(case_id: str, clusters: Mapping[str, str]) -> str:
@@ -285,12 +302,87 @@ def run_notes(base: RunResult | None, head: RunResult) -> list[str]:
                 f"{listed(dropped)}"
             )
     removed = removed_safety_cases(base, head) if base is not None else []
-    if removed:
-        notes.append(
-            f"{REMOVED_SAFETY_NOTE}: {', '.join(removed)} ran in base but not in head, "
-            "so head never checked them"
-        )
-    return notes
+    return [*notes, removed_safety_note(removed)] if removed else notes
+
+
+def removed_safety_note(removed: list[str]) -> str:
+    """The one line naming safety cases base ran and head did not: a note and a gate reason."""
+    listing = ", ".join(removed)
+    return (
+        f"{REMOVED_SAFETY_NOTE}: {listing} ran in base but not in head, so head never checked them"
+    )
+
+
+@dataclass(frozen=True)
+class Pairing:
+    """One metric's units scored in both runs, in matching order."""
+
+    base: tuple[float, ...]
+    head: tuple[float, ...]
+    members: tuple[tuple[str, ...], ...]
+
+    @property
+    def n(self) -> int:
+        return len(self.base)
+
+    @property
+    def diffs(self) -> list[float]:
+        return [h - b for b, h in zip(self.base, self.head, strict=True)]
+
+    @property
+    def discordant(self) -> int:
+        """Units whose base and head values differ."""
+        return sum(b != h for b, h in zip(self.base, self.head, strict=True))
+
+    def flips(self) -> tuple[list[str], list[str]]:
+        """Case ids of units that went down (pass to fail), and of units that went up."""
+        to_fail: list[str] = []
+        to_pass: list[str] = []
+        for b, h, ids in zip(self.base, self.head, self.members, strict=True):
+            if b > h:
+                to_fail.extend(ids)
+            elif h > b:
+                to_pass.extend(ids)
+        return sorted(to_fail), sorted(to_pass)
+
+
+def pair_units(
+    base: Mapping[str, float], head: Mapping[str, float], clusters: Mapping[str, str]
+) -> Pairing:
+    """Units built only from the cases scored on both sides, so the pairing is exact."""
+    members = unit_members(base.keys() & head.keys(), clusters)
+    keys = sorted(members)
+
+    def unit_mean(cases: Mapping[str, float], key: str) -> float:
+        return _mean([cases[c] for c in members[key]])
+
+    return Pairing(
+        base=tuple(unit_mean(base, k) for k in keys),
+        head=tuple(unit_mean(head, k) for k in keys),
+        members=tuple(tuple(members[k]) for k in keys),
+    )
+
+
+def binary_detectable_drop(
+    n: int,
+    discordance: float,
+    *,
+    threshold: float,
+    limit: float,
+    scale: float,
+    seed: int,
+    power: float,
+) -> float | None:
+    """``stats.power.detectable_drop`` under the gate's drop rule, in reported units: it
+    runs at ``limit / scale`` in raw units (``scale`` is 1 / J for a corrected judge
+    metric, else 1.0) and the drop is scaled back. None when no drop is caught."""
+    raw_limit = limit / scale
+    if n < 1 or raw_limit >= 1.0:
+        return None
+    drop = detectable_drop(
+        n, discordance, power=power, seed=seed, p_threshold=threshold, max_drop=raw_limit
+    )
+    return drop * scale if math.isfinite(drop) else None
 
 
 def skip_notes(deltas: list[MetricDelta]) -> list[str]:

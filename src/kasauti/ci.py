@@ -257,11 +257,6 @@ def _run_base(
     raise CliError(f"the base run failed: {detail}")
 
 
-def _empty_run(head: RunResult, base_root: Path) -> RunResult:
-    manifest = head.manifest.model_copy(update={"git_sha": git_sha(base_root)})
-    return RunResult(manifest=manifest, outputs=[], scores=[])
-
-
 def _shortcut_file(
     head: _Side, base: _Side, suite: SuiteConfig, trials: int | None
 ) -> tuple[ComparisonFile, RunResult, RunResult]:
@@ -300,7 +295,8 @@ class _Job:
         return self.base_dir / self.rel
 
 
-_Runs = tuple[ComparisonFile, RunResult, RunResult, list[Case]]
+# The comparison file, the base run (None on the head-only path), the head run, the cases.
+_Runs = tuple[ComparisonFile, RunResult | None, RunResult, list[Case]]
 
 
 def _head_only(job: _Job, head: _Side, suite: SuiteConfig, base: _Side, cache: Cache) -> _Runs:
@@ -311,11 +307,17 @@ def _head_only(job: _Job, head: _Side, suite: SuiteConfig, base: _Side, cache: C
         )
     head_run = run_plan(plan_run(job.config_path, job.suite_name), _run_options(job, cache))
     reason = f"comparison skipped, head only: {base.reason}; floors and safety still apply"
-    base_run = _empty_run(head_run, base.root)
+    # No base run exists: the file's base manifest is head's, stamped with base's commit.
+    base_manifest = head_run.manifest.model_copy(update={"git_sha": git_sha(base.root)})
     file = compare_runs(
-        base_run, head_run, suite.gate, extra_reasons=[reason], notes=[reason], head_only=True
+        None,
+        head_run,
+        suite.gate,
+        extra_reasons=[reason],
+        notes=[reason],
+        base_manifest=base_manifest,
     )
-    return file, base_run, head_run, head.cases
+    return file, None, head_run, head.cases
 
 
 def _run_options(job: _Job, cache: Cache) -> RunOptions:
@@ -373,19 +375,17 @@ def run_ci_job(config_path: Path, suite_name: str, base_dir: Path, opts: CiOptio
     refuse_symlinked_dir(opts.out_dir)
     # Read before the variables are held back; written only by Kasauti, after the run.
     output_file = os.environ.get(OUTPUT_ENV)
-    job = _Job(
-        config_path,
-        suite_name,
-        base_dir.absolute(),
-        rel,
-        replace(opts, out_dir=opts.out_dir.absolute()),
-    )
+    absolute = replace(opts, out_dir=opts.out_dir.absolute())
+    job = _Job(config_path, suite_name, base_dir.absolute(), rel, absolute)
     with _token_held_back() as token:
         file, base_run, head_run, cases = _gate_runs(job)
     out = job.opts.out_dir
     details = case_details(head_run, cases) if opts.show_inputs else None
     verdict, md, js = render_reports(file, show_inputs=opts.show_inputs, details=details)
-    write_model(out / "base.json", base_run)
+    if base_run is not None:
+        write_model(out / "base.json", base_run)
+    else:
+        (out / "base.json").unlink(missing_ok=True)  # an earlier job's, not this one's
     write_model(out / "head.json", head_run)
     write_model(out / "cmp.json", file)
     write_text(out / "report.md", md)

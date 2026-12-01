@@ -272,3 +272,58 @@ def test_git_sha_marks_a_dirty_tree_but_not_kasauti_output(tmp_path: Path) -> No
 
 def test_packs_load_for_known_checks() -> None:
     assert {"agent", "classification", "extraction", "generation"} <= set(load_packs())
+
+
+def test_wiring_passes_the_calibration_to_the_judge_constructor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _project(tmp_path)
+    _, judges = _built(config)
+    save_calibration(_calibration(judges[0]), tmp_path / "cal.json")
+    seen: list[object] = []
+    original = JudgeCheck.__init__
+
+    def spy(self: JudgeCheck, *args: object, **kwargs: object) -> None:
+        seen.append(kwargs.get("calibration"))
+        original(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(JudgeCheck, "__init__", spy)
+    _, built = _built(_project(tmp_path, {"calibration": "cal.json"}))
+
+    assert isinstance(seen[0], Calibration)
+    assert built[0].calibration == seen[0]
+    with pytest.raises(AttributeError):
+        built[0].calibration = None
+
+
+def test_a_judge_preflight_problem_stops_the_run_before_any_target_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KASAUTI_JUDGE_KEY", "sk-test")
+    # A loopback port nothing listens on: even a regression never reaches the network.
+    judge = {"api_key_env": "KASAUTI_JUDGE_KEY", "base_url": "http://127.0.0.1:9/v1"}
+    config = _project(tmp_path, judge)
+    data = yaml.safe_load(config.read_text(encoding="utf-8"))
+    marker = tmp_path / "called"
+    data["suites"][0]["target"] = {"type": "python", "function": "preflight_target:reply"}
+    config.write_text(yaml.safe_dump(data), encoding="utf-8")
+    (tmp_path / "preflight_target.py").write_text(
+        f"import pathlib\ndef reply(x):\n    pathlib.Path({str(marker)!r}).touch()\n"
+        "    return {'text': 'hi'}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(JudgeCheck, "preflight", lambda self: ["rubric 'reply' has no criteria"])
+
+    with pytest.raises(CliError, match="no criteria") as caught:
+        run_once(config, "s", cache_dir=tmp_path / "cache")
+    assert "\n" not in str(caught.value)
+    assert not marker.exists()
+
+
+def test_validate_reports_judge_preflight_problems(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _project(tmp_path)
+    monkeypatch.setattr(JudgeCheck, "preflight", lambda self: ["judge base_url: bad"])
+
+    assert any("judge base_url: bad" in p for p in validation_problems(config))
