@@ -13,7 +13,7 @@
         "high": -0.10398782289207267,
         "p_worse": 0.9992896729537555,
         "n": 30,
-        "detectable_drop": 0.4582639245783615,
+        "detectable_drop": 0.45785054350526644,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [
@@ -40,7 +40,7 @@
         "high": 0.06801506583386245,
         "p_worse": 0.5,
         "n": 30,
-        "detectable_drop": 0.26966064829019504,
+        "detectable_drop": 0.27004176720471584,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -58,7 +58,7 @@
         "high": 0.06801506583386245,
         "p_worse": 0.5,
         "n": 30,
-        "detectable_drop": 0.26966064829019504,
+        "detectable_drop": 0.27004176720471584,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -76,7 +76,7 @@
         "high": 0.058936772550881505,
         "p_worse": 0.5,
         "n": 35,
-        "detectable_drop": 0.23233672534098498,
+        "detectable_drop": 0.23306960334406573,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -112,7 +112,7 @@
         "high": 0.06801506583386245,
         "p_worse": 0.5,
         "n": 30,
-        "detectable_drop": 0.26966064829019504,
+        "detectable_drop": 0.27004176720471584,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -130,7 +130,7 @@
         "high": 0.06801506583386245,
         "p_worse": 0.5,
         "n": 30,
-        "detectable_drop": 0.26966064829019504,
+        "detectable_drop": 0.27004176720471584,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -148,7 +148,7 @@
         "high": 0.06801506583386245,
         "p_worse": 0.5,
         "n": 30,
-        "detectable_drop": 0.26966064829019504,
+        "detectable_drop": 0.27004176720471584,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -198,6 +198,7 @@
     "safety_failures": [],
     "safety_unchecked": [],
     "safety_removed": [],
+    "errored_in_head_only": [],
     "error_rate": 0.0,
     "notes": [
       "replay run: the cases, checks, trials and gate rules come from base, not from this change"
@@ -293,7 +294,7 @@
       "schema_version": 1,
       "kasauti_version": "0.1.0",
       "seed": 0,
-      "started_at": "2026-12-01T00:55:14.481153Z"
+      "started_at": "2026-12-01T02:28:03.369478Z"
     },
     "head": {
       "suite": "invoices",
@@ -309,7 +310,7 @@
       "schema_version": 1,
       "kasauti_version": "0.1.0",
       "seed": 0,
-      "started_at": "2026-12-01T00:55:11.420483Z"
+      "started_at": "2026-12-01T02:28:01.593476Z"
     }
   },
   "shortcut": null,

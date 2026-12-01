@@ -25,7 +25,8 @@ def test_quick_study_reproduces_the_committed_file(tmp_path: Path) -> None:
     minor = f"{sys.version_info.major}.{sys.version_info.minor}"
     if minor != _committed_minor():
         pytest.skip(f"results_quick.json was made on Python {_committed_minor()}, not {minor}")
-    assert study.main(["--quick", "--workers", "1", "--out", str(tmp_path)]) == 0
+    # Four workers: test_worker_count_does_not_change_the_result shows the count is inert.
+    assert study.main(["--quick", "--workers", "4", "--out", str(tmp_path)]) == 0
     fresh = (tmp_path / "results_quick.json").read_text(encoding="utf-8")
     assert fresh == COMMITTED.read_text(encoding="utf-8")
     assert (tmp_path / "results_quick.md").read_text(encoding="utf-8").startswith("# Gate")

@@ -22,7 +22,7 @@ from kasauti.audit.null_targets import NULL_TARGETS
 from kasauti.audit.reads import field_of, touches
 from kasauti.audit.report import AuditReport, CheckKill, NullTargetResult, Survivor
 from kasauti.checks.scoring import score_outputs
-from kasauti.judge.check import JudgeCheck
+from kasauti.judge.lookup import judge_checks
 from kasauti.models import LOWER_IS_BETTER, Case, CaseOutput, CaseScore, CheckResult, GateSpec
 from kasauti.protocols import Check, Mutator, Target
 
@@ -61,7 +61,7 @@ def metric_levels(
 
 def judge_metric_names(checks: Sequence[Check]) -> frozenset[str]:
     """Metrics scored by an LLM judge, which aggregation feeds by ``passed``."""
-    return frozenset(c.metric for c in checks if isinstance(c, JudgeCheck))
+    return frozenset(c.metric for c in judge_checks(checks))
 
 
 def empty_passers(scores: Sequence[CaseScore]) -> list[str]:

@@ -141,3 +141,6 @@ First version. Where it differs from the build plan, see
 - A suite whose real no-change discordance is above 0.20 is outside the study's grid.
 - Nothing has run on real product data yet: the FoodBooks and tdscheck results are empty.
 - The Action has not run on GitHub, and Kasauti is not on PyPI.
+- `items_match` is quadratic in items per case (about 1 s per case at 100 items), and
+  `kasauti ci` runs base and head at the same time, so target concurrency during `ci`
+  can reach twice the suite's setting.

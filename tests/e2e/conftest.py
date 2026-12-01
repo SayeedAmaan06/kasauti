@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import shutil
 import socket
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +26,36 @@ def toy(tmp_path: Path) -> Toy:
 @pytest.fixture
 def base_toy(tmp_path: Path) -> Toy:
     return make_toy(tmp_path / "base")
+
+
+CACHE = Path(".kasauti") / "cache"
+
+
+@pytest.fixture(scope="session")
+def _warm_base_cache(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The cache an unedited python toy fills on its dev split, built once per session."""
+    toy = make_toy(tmp_path_factory.mktemp("warm") / "base")
+    result = invoke(
+        "run", "--config", str(toy.config), "--suite", "toy", "--out", str(toy.root / "r.json")
+    )
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert toy.calls() == toy.case_count()
+    return toy.root / CACHE
+
+
+@pytest.fixture
+def prefill_base(_warm_base_cache: Path) -> Callable[[Toy], None]:
+    """Copy the warm cache into a head toy, so ``ci``'s base side replays an unedited base.
+
+    ``kasauti ci`` keeps both sides in the head's cache directory, keyed by each side's
+    fingerprint. Use it only where the test does not need a cold base: base calls drop
+    to 0 for an unedited base toy.
+    """
+
+    def prefill(head: Toy) -> None:
+        shutil.copytree(_warm_base_cache, head.root / CACHE)
+
+    return prefill
 
 
 @pytest.fixture

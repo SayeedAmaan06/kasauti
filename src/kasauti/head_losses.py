@@ -8,8 +8,9 @@ lists such cases and the gate warns on them.
 
 from __future__ import annotations
 
-from kasauti.aggregate import error_dropped_cases, errored_outputs
+from kasauti.aggregate import error_dropped_cases
 from kasauti.models import RunResult
+from kasauti.run_index import errored_outputs
 
 
 def scored_cases(run: RunResult) -> frozenset[str]:

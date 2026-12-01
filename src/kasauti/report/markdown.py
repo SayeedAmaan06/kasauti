@@ -14,9 +14,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from kasauti.github import GITHUB_BODY_LIMIT
 from kasauti.models import Comparison, RunManifest, Verdict
-from kasauti.report.budget import MORE_RESERVE, Budget, bounded_lines, cost
+from kasauti.report.budget import GITHUB_BODY_LIMIT, MORE_RESERVE, Budget, bounded_lines, cost
 from kasauti.report.escape import escape_prose, escape_text, marker_id
 from kasauti.report.headlines import HEADLINES, headline
 from kasauti.report.numbers import percent
