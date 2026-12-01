@@ -6,9 +6,7 @@ import importlib.util
 import json
 import random
 import re
-import shlex
 import shutil
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -23,7 +21,7 @@ from kasauti.checks.trace import PRESETS
 from kasauti.config import check_config, load_config
 from kasauti.judge.labels import load_labels
 from kasauti.loader import load_cases
-from kasauti.models import Case, CaseOutput, CheckSpec, SuiteConfig, TargetSpec, TraceEvent
+from kasauti.models import Case, CaseOutput, CheckSpec, SuiteConfig, TraceEvent
 from kasauti.packs.registry import get_pack
 from kasauti.protocols import Check
 from kasauti.runner import run_suite
@@ -34,18 +32,6 @@ PACKS = ("extraction", "classification", "generation", "agent")
 TEMPLATE_FILES = ("kasauti.yaml", "cases.jsonl", "target.py", "README.md")
 PYTHON_TOKEN = "{python}"
 TAX_ID = re.compile(f"{PRESETS['gstin']}|{PRESETS['pan']}")
-
-
-# Shim: can be deleted once command targets expand {python} themselves.
-def _with_python_expanded(spec: TargetSpec) -> TargetSpec:
-    """The target with ``{python}`` replaced by this interpreter.
-
-    Delete this helper once command targets expand ``{python}`` themselves; then pass
-    ``suite.target`` to ``make_target`` unchanged.
-    """
-    assert spec.run is not None
-    python = shlex.quote(Path(sys.executable).as_posix())
-    return spec.model_copy(update={"run": spec.run.replace(PYTHON_TOKEN, python)})
 
 
 def _copy_template(name: str, tmp_path: Path) -> Path:
@@ -97,7 +83,7 @@ async def _run_template(name: str, tmp_path: Path) -> _TemplateRun:
     root = _copy_template(name, tmp_path)
     suite = load_config(root / "kasauti.yaml", known_checks=_known_checks(name)).suites[0]
     assert suite.target.type == "command"
-    target = make_target(_with_python_expanded(suite.target), root)
+    target = make_target(suite.target, root)
     cases = load_cases(root / suite.cases, split=None)
     try:
         outputs = await run_suite(

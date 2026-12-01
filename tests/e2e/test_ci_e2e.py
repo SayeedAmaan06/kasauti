@@ -137,6 +137,17 @@ def test_a_base_without_the_suite_runs_head_only(
     assert toy.calls() == TOY_CASES
     assert base_toy.calls() == 0
     assert "head only" in _report(toy)
+    out = toy.root / ".kasauti" / "out"
+    # No base run exists, so no stand-in base run file is written.
+    assert not (out / "base.json").exists()
+    cmp = json.loads((out / "cmp.json").read_text(encoding="utf-8"))
+    assert all(d["skipped_reason"] == "no base run" for d in cmp["comparison"]["deltas"])
+    assert cmp["comparison"]["error_rate"] == 0.0
+    rows = [ln.strip() for ln in result.stdout.splitlines() if ln.strip().startswith("answer (")]
+    rows += [ln for ln in _report(toy).splitlines() if ln.startswith("| answer")]
+    assert rows
+    for row in rows:
+        assert "change n/a" in row or "| n/a | n/a | n/a | n/a |" in row, row
 
 
 def test_a_base_with_another_suite_name_runs_head_only(

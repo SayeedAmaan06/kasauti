@@ -2,6 +2,7 @@ import itertools
 import math
 import random
 import time
+from collections.abc import Callable
 
 import pytest
 
@@ -25,10 +26,33 @@ def test_detectable_drop_grows_with_discordance_and_power() -> None:
     assert detectable_drop(200, 0.2, power=0.5) < detectable_drop(200, 0.2, power=0.9)
 
 
-def test_detectable_drop_is_fast_for_300_units() -> None:
+# The speed bound is in units of a fixed pure-Python workload timed in the same test,
+# so a loaded or slow machine slows both sides alike. n = 300 takes about 5 units here.
+SPEED_UNITS = 50
+
+
+def _reference_seconds() -> float:
+    """200,000 seeded random draws summed: the yardstick the speed tests measure with."""
     start = time.perf_counter()
-    detectable_drop(300, 0.2)
-    assert time.perf_counter() - start < 2.0
+    rng = random.Random(0)
+    total = 0.0
+    for _ in range(200_000):
+        total += rng.random()
+    assert total > 0.0
+    return time.perf_counter() - start
+
+
+def _in_reference_units(work: Callable[[], object]) -> float:
+    """``work``'s wall time over the yardstick's, taken before and after (the slower)."""
+    before = _reference_seconds()
+    start = time.perf_counter()
+    work()
+    elapsed = time.perf_counter() - start
+    return elapsed / max(before, _reference_seconds())
+
+
+def test_detectable_drop_is_fast_for_300_units() -> None:
+    assert _in_reference_units(lambda: detectable_drop(300, 0.2)) < SPEED_UNITS
 
 
 def test_detectable_drop_agrees_with_paired_binary() -> None:
@@ -65,9 +89,7 @@ def test_detectable_drop_with_tolerance_is_monotone_in_n() -> None:
 
 
 def test_detectable_drop_with_tolerance_is_fast_for_300_units() -> None:
-    start = time.perf_counter()
-    detectable_drop(300, 0.2, max_drop=0.03)
-    assert time.perf_counter() - start < 0.5
+    assert _in_reference_units(lambda: detectable_drop(300, 0.2, max_drop=0.03)) < SPEED_UNITS
 
 
 def _full_rule_power(n: int, disc: float, drop: float, max_drop: float, suites: int) -> float:

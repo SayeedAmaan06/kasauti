@@ -133,3 +133,50 @@ def test_ci_comment_errors_are_warnings(monkeypatch: pytest.MonkeyPatch, exc: Ex
     warnings = _comment("body", "toy", "tok", CiOptions(comment=True, pr=3))
 
     assert warnings == [f"comment not posted: {type(exc).__name__}"]
+
+
+def _forbidden_http(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every GitHub call answers 403, as for a fork's read-only token."""
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"message": "Resource not accessible by integration"})
+
+    real = httpx.AsyncClient
+
+    def client(**kwargs: object) -> httpx.AsyncClient:
+        return real(transport=httpx.MockTransport(handler), **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(commands_comment.httpx, "AsyncClient", client)
+
+
+def test_comment_on_403_never_writes_the_job_summary(
+    report: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    _forbidden_http(monkeypatch)
+
+    result = _invoke("comment", "--report", str(report), "--suite", "toy", "--pr", "7")
+
+    assert result.exit_code == 0
+    assert "403" in result.stderr
+    assert not summary.exists()
+
+
+def test_ci_comment_on_403_does_not_write_the_summary_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    _forbidden_http(monkeypatch)
+
+    _comment("body", "toy", "tok", CiOptions(comment=True, pr=3))
+
+    assert not summary.exists()
+
+
+def test_comment_help_says_it_never_writes_the_summary() -> None:
+    result = _invoke("comment", "--help")
+
+    assert "never writes the job summary" in " ".join(result.stdout.split())

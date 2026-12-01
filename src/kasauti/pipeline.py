@@ -37,6 +37,7 @@ from kasauti.wiring import (
     build_checks,
     config_root,
     find_suite,
+    judge_preflight_problems,
     load_project,
     load_suite_cases,
     missing_judge_keys,
@@ -175,6 +176,9 @@ def _checks_for(
             f"suite {suite.name!r}: the judge check needs environment variable(s) "
             f"{', '.join(missing)}, which are not set"
         )
+    problems = judge_preflight_problems(checks)
+    if problems:
+        raise CliError(f"suite {suite.name!r}: {'; '.join(problems)}")
     return checks
 
 

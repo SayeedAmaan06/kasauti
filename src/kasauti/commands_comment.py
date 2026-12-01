@@ -4,7 +4,7 @@ This is the only step that holds ``GITHUB_TOKEN`` in the Action: ``kasauti ci`` 
 with ``--no-comment``, so no target code ever shares a process with the token. The
 command reads the report file and nothing else (no run file, no config), and a
 comment that cannot be posted is a warning with exit code 0: the gate step already
-set the job's verdict.
+set the job's verdict and wrote the job summary, so this command never writes it.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import httpx
 import typer
 
 from kasauti.commands_base import guarded, warning_line
-from kasauti.github import GitHubError, upsert_comment
+from kasauti.github import DEFAULT_AUTHOR, GitHubError, upsert_comment
 from kasauti.models import Verdict
 from kasauti.report.markdown import marker_for
 
@@ -38,11 +38,19 @@ NOT_POSTED = "comment not posted"
 async def _post(
     repo: str, pr: int, body: str, *, marker: str, token: str, author: str | None
 ) -> None:
+    # The job summary is the gate step's to write (``kasauti ci`` writes it before any
+    # comment), so a 403 here never writes it a second time.
     async with httpx.AsyncClient(trust_env=False, timeout=COMMENT_TIMEOUT_S) as http:
-        if author:
-            await upsert_comment(repo, pr, body, marker, token, http, author=author)
-        else:
-            await upsert_comment(repo, pr, body, marker, token, http)
+        await upsert_comment(
+            repo,
+            pr,
+            body,
+            marker,
+            token,
+            http,
+            author=author or DEFAULT_AUTHOR,
+            summary_fallback=False,
+        )
 
 
 def post_comment(
@@ -88,7 +96,11 @@ def comment(
         Path, typer.Option("--config", help="Accepted for symmetry; not read.")
     ] = Path("kasauti.yaml"),
 ) -> None:
-    """Post or update the sticky comment from report.md. Exit 0 even when it cannot."""
+    """Post or update the sticky comment from report.md. Exit 0 even when it cannot.
+
+    It never writes the job summary: the gate step (kasauti ci) already wrote it, so a
+    comment refused with HTTP 403 is only a warning here.
+    """
     try:
         body = _read_report(report)
     except (OSError, ValueError) as exc:
