@@ -122,13 +122,21 @@ def _root_module_names(root: Path) -> frozenset[str]:
     return frozenset(names - {"__main__"})
 
 
+def _belongs_to_interpreter(name: str, location: Path) -> bool:
+    """True for a standard-library module or one installed in this environment."""
+    if name.partition(".")[0] in sys.stdlib_module_names:
+        return True
+    prefixes = {Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve()}
+    return any(location.is_relative_to(prefix) for prefix in prefixes)
+
+
 def _evict_shadowed(root: Path) -> dict[str, ModuleType]:
     """Set aside modules (and their submodules) named like a module directly under
     ``root`` but loaded from elsewhere, so the target imports its own file.
 
-    Built-in modules with no file, and Kasauti's own modules, are left alone. A
-    project file that shadows a standard-library or installed module wins while the
-    target is open.
+    Built-in modules with no file, Kasauti's own modules, the standard library and
+    installed packages are left alone: swapping one of those under a running
+    interpreter breaks code that has nothing to do with the target.
     """
     names = _root_module_names(root)
     shadowed: dict[str, ModuleType] = {}
@@ -138,8 +146,9 @@ def _evict_shadowed(root: Path) -> dict[str, ModuleType]:
         location = _module_location(module)
         if location is None or location.is_relative_to(root):
             continue
-        if not location.is_relative_to(_KASAUTI_DIR):  # never pull Kasauti out from under itself
-            shadowed[name] = module
+        if location.is_relative_to(_KASAUTI_DIR) or _belongs_to_interpreter(name, location):
+            continue  # never pull Kasauti, the standard library or an installed package away
+        shadowed[name] = module
     for name in shadowed:
         del sys.modules[name]
     if shadowed:
