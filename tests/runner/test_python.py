@@ -316,3 +316,23 @@ async def test_bad_specs_are_errors(tmp_path: Path) -> None:
         out = await _call(tmp_path, function)
         assert out.output is None  # type: ignore[attr-defined]
         assert out.error  # type: ignore[attr-defined]
+
+
+async def test_a_root_file_named_like_a_stdlib_module_does_not_unload_the_stdlib(
+    tmp_path: Path,
+) -> None:
+    import colorsys
+
+    (tmp_path / "colorsys.py").write_text("MARK = 1\n", encoding="utf-8")
+    (tmp_path / "entry.py").write_text(
+        "def run(case_input):\n    return {'ok': True}\n", encoding="utf-8"
+    )
+    spec = TargetSpec(type="python", function="entry:run")
+    target = make_target(spec, tmp_path)
+    try:
+        out = await target.call(Case(id="c1", input={}), 0)
+        assert out.error is None
+        assert sys.modules["colorsys"] is colorsys
+    finally:
+        await target.aclose()
+    assert sys.modules["colorsys"] is colorsys
