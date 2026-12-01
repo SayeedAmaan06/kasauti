@@ -241,15 +241,15 @@ def test_audit_from_a_run_file(toy: Toy, tmp_path: Path) -> None:
     )
 
     assert result.exit_code == EXIT_OK
-    assert "Kasauti suite audit" in result.stdout
-    assert "sound" in result.stdout
+    assert "kasauti suite audit" in result.stdout.lower()
+    assert "sound" in result.stdout.lower()
     assert_no_leak(result)
 
 
 def test_audit_runs_the_suite_without_a_run_file(toy: Toy) -> None:
     result = invoke("audit", "--config", str(toy.config), "--suite", "toy", "--seed", "1")
 
-    assert "Kasauti suite audit" in result.stdout
+    assert "kasauti suite audit" in result.stdout.lower()
     assert toy.calls() == TOY_CASES
 
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import html
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -11,9 +10,8 @@ from typing import Annotated
 
 import typer
 
-from kasauti.audit import report as audit_report
 from kasauti.audit.mutators import MUTATORS
-from kasauti.audit.report import AuditReport, render_audit
+from kasauti.audit.report import AuditReport, render_audit, render_audit_text
 from kasauti.audit.runner import audit as run_audit
 from kasauti.clients.openai_compat import OpenAICompatClient
 from kasauti.commands_base import guarded, warning_line
@@ -205,16 +203,6 @@ async def _audit(
         await pool.aclose()
 
 
-def _audit_text(report: AuditReport) -> str:
-    """The audit for a terminal: no markdown escapes such as ``&gt;``."""
-    # CONTRACT-REQUEST: kasauti.audit.report.render_audit_text from the audit owner; until
-    # it lands, the markdown is shown with its HTML entities decoded.
-    renderer = getattr(audit_report, "render_audit_text", None)
-    if callable(renderer):
-        return str(renderer(report))
-    return html.unescape(render_audit(report))
-
-
 def _fresh_run(
     config: Path, suite: str, trials: int | None, cache_dir: Path | None, *, include_judge: bool
 ) -> RunResult:
@@ -263,7 +251,7 @@ def audit(
             cases, outputs, checks, spec, seed=seed, mutators=_mutators(packs, spec.pack), pool=pool
         )
     )
-    typer.echo(render_audit(report) if fmt == "md" else _audit_text(report), nl=False)
+    typer.echo(render_audit(report) if fmt == "md" else render_audit_text(report), nl=False)
     if report.broken:
         raise typer.Exit(EXIT_FAIL)
 

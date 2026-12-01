@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
-from kasauti import aggregate
 from kasauti.compare import compare, judge_blocking
 from kasauti.files import ComparisonFile
 from kasauti.gate import decide
-from kasauti.models import EXIT_OK, Case, Comparison, GateSpec, RunResult, SuiteConfig, Verdict
+from kasauti.models import (
+    EXIT_OK,
+    Case,
+    Comparison,
+    GateSpec,
+    RunManifest,
+    RunResult,
+    SuiteConfig,
+    Verdict,
+)
 from kasauti.report.json_report import render_json
 from kasauti.report.markdown import render_markdown
 from kasauti.util import canonical_json
@@ -16,31 +24,30 @@ MAX_DETAIL_CASES = 200
 
 
 def compare_runs(
-    base: RunResult,
+    base: RunResult | None,
     head: RunResult,
     gate: GateSpec,
     *,
     extra_reasons: list[str] | None = None,
     notes: list[str] | None = None,
-    head_only: bool = False,
+    base_manifest: RunManifest | None = None,
 ) -> ComparisonFile:
     """``compare`` plus judge blocking, as ``cmp.json``.
 
-    With ``head_only`` the base run is an empty stand-in: the error rate is head's
-    own, since an empty run counts as fully errored. (Shim until ``compare`` takes
-    ``base=None`` for the head-only path: see the CONTRACT-REQUEST to its owner.)
+    ``base=None`` is the head-only path (``compare(None, head, gate)``). The file still
+    names a base manifest: ``base_manifest`` when given (``kasauti ci`` passes head's,
+    stamped with the base checkout's commit), else head's own.
     """
     cmp = compare(base, head, gate)
-    update: dict[str, object] = {"notes": [*(notes or []), *cmp.notes]}
-    if head_only:
-        update["error_rate"] = aggregate.error_rate(head)
-    cmp = cmp.model_copy(update=update)
+    cmp = cmp.model_copy(update={"notes": [*(notes or []), *cmp.notes]})
+    if base is not None:
+        base_manifest = base.manifest
     return ComparisonFile(
         suite=head.manifest.suite,
         comparison=cmp,
         gate=gate,
         judge_blocking=judge_blocking(head.manifest),
-        manifests={"base": base.manifest, "head": head.manifest},
+        manifests={"base": base_manifest or head.manifest, "head": head.manifest},
         extra_reasons=list(extra_reasons or []),
     )
 

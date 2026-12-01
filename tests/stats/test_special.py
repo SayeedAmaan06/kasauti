@@ -2,6 +2,7 @@ import math
 
 import pytest
 
+from kasauti.stats import _special as special
 from kasauti.stats._special import betainc, t_cdf, t_ppf
 
 
@@ -63,15 +64,25 @@ def test_special_functions_reject_bad_input(args: tuple[float, ...], func: objec
         func(*args)
 
 
-def test_t_ppf_is_fast() -> None:
-    import time
+def test_t_ppf_is_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Counted, not timed: t_cdf evaluations per quantile. Newton needs about 17 on
+    # average here; bisection to full precision needs 60 or more.
+    calls = 0
+    real = special.t_cdf
 
-    start = time.perf_counter()
+    def counted(t: float, df: float) -> float:
+        nonlocal calls
+        calls += 1
+        return real(t, df)
+
+    monkeypatch.setattr(special, "t_cdf", counted)
+    quantiles = 0
     for df in range(1, 400):
-        t_ppf(0.975, df)
-        t_ppf(0.9, df + 0.5)
-    # Bisection took about 17 ms a call (about 13 s here); Newton takes well under 1 s.
-    assert time.perf_counter() - start < 3.0
+        special.t_ppf(0.975, df)
+        special.t_ppf(0.9, df + 0.5)
+        quantiles += 2
+    assert calls > 0  # the count really went through t_cdf
+    assert calls / quantiles < 30
 
 
 @pytest.mark.parametrize("df", [0.5, 1, 2, 3, 30, 1000])

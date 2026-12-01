@@ -106,8 +106,7 @@ def judge_fields(checks: list[Check]) -> dict[str, Any]:
             metrics.append(metric)
         hashes[metric] = judge.rubric_hash
         models[f"judge:{metric}"] = judge.model
-        # getattr until JudgeCheck declares ``calibration`` (CONTRACT-REQUEST to its owner).
-        cal: Calibration | None = getattr(judge, "calibration", None)
+        cal = judge.calibration
         if cal is not None and calibration_matches(cal, judge):
             cals[metric] = cal
         elif cal is not None:
