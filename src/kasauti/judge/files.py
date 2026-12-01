@@ -9,8 +9,34 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
+
+
+class DuplicateKeyError(ValueError):
+    """A JSON object repeats a key; ``key`` is file content, shown only when known."""
+
+    def __init__(self, key: str) -> None:
+        super().__init__("duplicate key")
+        self.key = key
+
+
+def unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """``object_pairs_hook`` that refuses a repeated key instead of keeping the last value."""
+    out: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in out:
+            raise DuplicateKeyError(key)
+        out[key] = value
+    return out
+
+
+def duplicate_key_text(key: str, known: Iterable[str], what: str = "key") -> str:
+    """``duplicate key 'name'`` for a known field name; any other key may be data."""
+    if key in set(known):
+        return f"duplicate {what} {key!r}"
+    return f"duplicate {what} (a name that is not a known field); each may appear once"
 
 
 def invalid_fields(exc: ValidationError, known: Iterable[str]) -> str:
