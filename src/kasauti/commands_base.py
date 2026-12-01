@@ -70,11 +70,24 @@ _HANDLER.setFormatter(logging.Formatter(f"{PREFIX} %(levelname)s: %(name)s: %(me
 _LOGGER = logging.getLogger("kasauti")
 
 
-def setup_logging(verbose: bool) -> None:
-    """Log Kasauti's own records to stderr: warnings by default, everything with -v."""
+def setup_logging(verbose: bool) -> Callable[[], None]:
+    """Log Kasauti's own records to stderr: warnings by default, everything with -v.
+
+    Returns the undo: it puts the ``kasauti`` logger's level and handlers back as they
+    were, so a command run in-process (tests, embedding) leaves no state behind.
+    """
+    level, handlers = _LOGGER.level, list(_LOGGER.handlers)
     _LOGGER.setLevel(logging.DEBUG if verbose else logging.WARNING)
     if _HANDLER not in _LOGGER.handlers:
         _LOGGER.addHandler(_HANDLER)
+
+    def restore() -> None:
+        _LOGGER.setLevel(level)
+        for handler in list(_LOGGER.handlers):
+            if handler not in handlers:
+                _LOGGER.removeHandler(handler)
+
+    return restore
 
 
 def utf8_streams() -> None:

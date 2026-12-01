@@ -216,22 +216,29 @@ def judge_class(root: Path, target_model: str | None, pool: ClientPool) -> type[
             rubric = load_rubric(resolve(root, _text_param(spec, "rubric")))
             self.api_key_env = key_env
             self.base_url = base_url
-            client = pool.get(base_url, key_env)
+            calibration: Calibration | None = None
+            if spec.params.get("calibration") is not None:
+                calibration = load_calibration(resolve(root, _text_param(spec, "calibration")))
             super().__init__(
                 spec,
-                client=client,
+                client=pool.get(base_url, key_env),
                 rubric=rubric,
                 model=_text_param(spec, "model"),
                 target_model=target_model,
+                calibration=calibration,
             )
-            path = spec.params.get("calibration")
-            # Readers use getattr(check, "calibration", None) until JudgeCheck declares
-            # the attribute itself (CONTRACT-REQUEST filed with the judge owner).
-            self.calibration: Calibration | None = None
-            if path is not None:
-                self.calibration = load_calibration(resolve(root, _text_param(spec, "calibration")))
 
     return BoundJudge
+
+
+def judge_preflight_problems(checks: list[Check]) -> list[str]:
+    """Every judge check's ``preflight`` problems, each naming its metric."""
+    return [
+        f"judge check for metric {c.metric!r}: {problem}"
+        for c in checks
+        if isinstance(c, JudgeCheck)
+        for problem in c.preflight()
+    ]
 
 
 def build_checks(

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import socket
 import sys
 from pathlib import Path
@@ -58,9 +57,15 @@ def _fast_base_side(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPa
 
 
 @pytest.fixture(autouse=True)
-def _quiet_kasauti_logger() -> None:
-    """A ``-v`` run earlier in this worker must not leave debug logging on for the next test."""
-    logging.getLogger("kasauti").setLevel(logging.WARNING)
+def _no_stale_toy_modules(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Forget toy modules another test imported from ``fixtures/`` (contracts does).
+
+    The python target evicts modules loaded from other target roots, but not ones
+    imported from elsewhere, so a stale ``toy_target`` would stand in for the toy copy's
+    own (edited) file. A real run is a fresh process and never sees one.
+    """
+    for name in ("toy_target", "toy_py", "count_target", "make_runs"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
 
 
 def _is_loopback(address: Any) -> bool:

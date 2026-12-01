@@ -44,11 +44,13 @@ DEFAULT_CONFIG = Path("kasauti.yaml")
 
 @app.callback()
 def main(
+    ctx: typer.Context,
     verbose: Annotated[bool, typer.Option("-v", "--verbose", help="Debug logging.")] = False,
 ) -> None:
     """An eval harness with a statistically honest CI gate."""
     utf8_streams()
-    setup_logging(verbose)
+    # Closing the context runs on every exit path: return, typer.Exit, any exception.
+    ctx.call_on_close(setup_logging(verbose))
 
 
 def _cache_dir(value: Path | None) -> Path | None:
