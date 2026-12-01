@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import re
 
-from kasauti.checks.base import BaseCheck, compile_regex
+from kasauti.checks.base import BaseCheck, CheckError, compile_regex
 from kasauti.checks.basic import as_text
+from kasauti.checks.text import normalize_text
 from kasauti.models import Case, CaseOutput, CheckResult, CheckSpec
 
 _LENGTH_KEYS = ("min_words", "max_words", "min_chars", "max_chars")
@@ -50,6 +51,32 @@ class LengthWithin(BaseCheck):
             if high is not None and size > high:
                 return self.result(0.0, f"{size} {unit}, maximum {high}")
         return self.result(1.0)
+
+
+class IncludesExpected(BaseCheck):
+    """Every phrase in ``case.expected[field]`` (a string or a list of strings) appears in
+    the output field, compared as normalised text. Scores the share found.
+
+    Because the phrases differ per case, a reply that ignores the case (a fixed
+    answer, an echo of the input) cannot pass: this is what lets a suite audit tell
+    a real target from a do-nothing one.
+    """
+
+    name = "includes_expected"
+    uses_expected = True
+
+    async def _score(self, case: Case, out: CaseOutput) -> CheckResult:
+        phrases = self.expected(case)
+        if isinstance(phrases, str):
+            phrases = [phrases]
+        if not phrases or not all(isinstance(p, str) for p in phrases):
+            raise CheckError("expected value must be a phrase or a non-empty list of phrases")
+        text = normalize_text(as_text(self.actual(out)))
+        found = sum(1 for p in phrases if normalize_text(p) in text)
+        if found == len(phrases):
+            return self.result(1.0)
+        # A count, not the phrases: they can quote case data.
+        return self.result(found / len(phrases), f"{found} of {len(phrases)} phrases found")
 
 
 class MustInclude(BaseCheck):

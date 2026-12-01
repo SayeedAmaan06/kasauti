@@ -83,6 +83,7 @@ async def upsert_comment(  # noqa: PLR0917
     *,
     author: str = DEFAULT_AUTHOR,
     sleep: Sleep = asyncio.sleep,
+    summary_fallback: bool = True,
 ) -> None:
     """Edit the comment by ``author`` that starts with ``marker``, or create one.
 
@@ -93,7 +94,9 @@ async def upsert_comment(  # noqa: PLR0917
     rate-limited 403 restarts the whole upsert after a capped backoff (``sleep`` is
     injectable), so a POST that failed after GitHub stored it is found and edited,
     not duplicated. Any other 403 writes ``body`` to the job summary instead and
-    returns normally.
+    returns normally. A caller that writes the job summary itself passes
+    ``summary_fallback=False``, so the report does not appear there twice; the 403
+    is then only logged.
 
     Raises:
         GitHubError: the comment was not posted. Callers must report it and carry
@@ -115,8 +118,15 @@ async def upsert_comment(  # noqa: PLR0917
                 logger.warning("%s; retrying in %.1fs", exc, delay)
                 await sleep(delay)
     except _Forbidden:
-        logger.warning("GitHub refused the comment (403) on %s#%d; using the job summary", repo, pr)
-        _summary_fallback(body)
+        _on_forbidden(repo, pr, body, summary_fallback=summary_fallback)
+
+
+def _on_forbidden(repo: str, pr: int, body: str, *, summary_fallback: bool) -> None:
+    if not summary_fallback:
+        logger.warning("GitHub refused the comment (403) on %s#%d", repo, pr)
+        return
+    logger.warning("GitHub refused the comment (403) on %s#%d; using the job summary", repo, pr)
+    _summary_fallback(body)
 
 
 def write_step_summary(body: str) -> None:

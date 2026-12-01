@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import importlib
 import logging
-from types import ModuleType
+from types import ModuleType, TracebackType
 from typing import Any
 
 from kasauti.clients.errors import ModelClientError
@@ -75,3 +75,14 @@ class LiteLLMClient:
 
     async def aclose(self) -> None:
         """Nothing to release: litellm manages its own connections."""
+
+    async def __aenter__(self) -> LiteLLMClient:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        await self.aclose()

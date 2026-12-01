@@ -12,7 +12,6 @@ import hashlib
 import logging
 import math
 import os
-import shutil
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,12 +23,16 @@ from kasauti.judge.rubric import load_rubric, rubric_hash
 from kasauti.loader import cases_hash, fingerprint
 from kasauti.models import Calibration, Case, RunManifest, Split, SuiteConfig
 from kasauti.protocols import Check
+from kasauti.targets.proc import resolve_executable
 from kasauti.util import canonical_json, sha256_hex
 
 logger = logging.getLogger("kasauti.manifest")
 
 GIT_TIMEOUT_S = 30.0
 UNKNOWN_SHA = "unknown"
+DIRTY_SUFFIX = "+dirty"
+# Run files, reports and the cache live here; they are not behaviour changes.
+OWN_FILES_PATHSPEC = ":(exclude).kasauti"
 _RUNTIME_ONLY = frozenset({"timeout_s", "retries", "concurrency"})
 _JUDGE = "judge"
 
@@ -43,25 +46,38 @@ def suite_fingerprint(suite: SuiteConfig, root: Path) -> str:
     return sha256_hex(canonical_json(payload))
 
 
+def _git(git: str, cwd: Path, *args: str) -> str | None:
+    """``git args`` in ``cwd``: its stdout, or None when git failed or could not run."""
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed argv, git resolved from absolute PATH entries
+            [git, *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=GIT_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.debug("git %s failed: %s", args[0], type(exc).__name__)
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
 def git_sha(cwd: Path) -> str:
-    """``git rev-parse HEAD`` in ``cwd``, else ``GITHUB_SHA``, else ``unknown``."""
-    git = shutil.which("git")
+    """``git rev-parse HEAD`` in ``cwd`` (``+dirty`` when files under ``cwd`` changed),
+    else ``GITHUB_SHA``, else ``unknown`` (no repository).
+
+    Kasauti's own output under ``.kasauti`` never makes the tree dirty.
+    """
+    # Resolved from PATH only: on Windows shutil.which would also run a checkout's git.bat.
+    git = resolve_executable("git", Path.cwd(), os.environ)
     if git is not None:
-        try:
-            done = subprocess.run(  # noqa: S603 - fixed argv, git resolved from PATH
-                [git, "rev-parse", "HEAD"],
-                cwd=cwd,
-                capture_output=True,
-                text=True,
-                timeout=GIT_TIMEOUT_S,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            logger.debug("git rev-parse failed: %s", type(exc).__name__)
-        else:
-            sha = done.stdout.strip()
-            if done.returncode == 0 and sha:
-                return sha
+        sha = (_git(git, cwd, "rev-parse", "HEAD") or "").strip()
+        if sha:
+            status = _git(git, cwd, "status", "--porcelain", "--", ".", OWN_FILES_PATHSPEC)
+            return f"{sha}{DIRTY_SUFFIX}" if status is None or status.strip() else sha
     return os.environ.get("GITHUB_SHA") or UNKNOWN_SHA
 
 
@@ -90,7 +106,7 @@ def judge_fields(checks: list[Check]) -> dict[str, Any]:
             metrics.append(metric)
         hashes[metric] = judge.rubric_hash
         models[f"judge:{metric}"] = judge.model
-        cal: Calibration | None = getattr(judge, "calibration", None)
+        cal = judge.calibration
         if cal is not None and calibration_matches(cal, judge):
             cals[metric] = cal
         elif cal is not None:

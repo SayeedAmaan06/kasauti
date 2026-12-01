@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 import yaml
-from e2e_helpers import Toy, assert_no_leak, invoke, run_line
+from e2e_helpers import TOY_CASES, Toy, assert_no_leak, invoke, run_line
 
 from kasauti.models import EXIT_ERROR, EXIT_FAIL, EXIT_OK, RunResult
 
@@ -22,8 +22,10 @@ def _run(toy: Toy, out: Path, *extra: str):
 
 
 def test_replay_after_a_recorded_run_needs_no_network(
-    toy: Toy, tmp_path: Path, no_network: list[Any]
+    command_toy: Toy, tmp_path: Path, no_network: list[Any]
 ) -> None:
+    # The one run test on the real command target: one child process per case.
+    toy = command_toy
     first = _run(toy, tmp_path / "first.json")
     calls = toy.calls()
 
@@ -31,7 +33,7 @@ def test_replay_after_a_recorded_run_needs_no_network(
 
     assert first.exit_code == EXIT_OK
     assert replay.exit_code == EXIT_OK, replay.stderr
-    assert toy.calls() == calls == 42
+    assert toy.calls() == calls == toy.case_count() == 8
     assert no_network == []
     run = RunResult.model_validate_json((tmp_path / "replay.json").read_text(encoding="utf-8"))
     assert all(o.cached for o in run.outputs)
@@ -67,7 +69,7 @@ def test_run_records_manifest_and_clusters(toy: Toy, tmp_path: Path) -> None:
     assert run.manifest.suite == "toy"
     assert len(run.manifest.target_fingerprint) == 64
     assert run.manifest.git_sha
-    assert len(run.outputs) == 84
+    assert len(run.outputs) == 2 * TOY_CASES
     assert_no_leak(result)
 
 
@@ -77,7 +79,7 @@ def test_a_custom_cache_dir_is_used(toy: Toy, tmp_path: Path) -> None:
     result = _run(toy, tmp_path / "r.json", "--cache-dir", str(cache))
 
     assert result.exit_code == EXIT_OK
-    assert len(list(cache.glob("*.json"))) == 42
+    assert len(list(cache.glob("*.json"))) == TOY_CASES
 
 
 def test_an_unchecked_safety_case_exits_2(toy: Toy, tmp_path: Path) -> None:
@@ -239,16 +241,16 @@ def test_audit_from_a_run_file(toy: Toy, tmp_path: Path) -> None:
     )
 
     assert result.exit_code == EXIT_OK
-    assert "Kasauti suite audit" in result.stdout
-    assert "sound" in result.stdout
+    assert "kasauti suite audit" in result.stdout.lower()
+    assert "sound" in result.stdout.lower()
     assert_no_leak(result)
 
 
 def test_audit_runs_the_suite_without_a_run_file(toy: Toy) -> None:
     result = invoke("audit", "--config", str(toy.config), "--suite", "toy", "--seed", "1")
 
-    assert "Kasauti suite audit" in result.stdout
-    assert toy.calls() == 42
+    assert "kasauti suite audit" in result.stdout.lower()
+    assert toy.calls() == TOY_CASES
 
 
 def test_audit_exits_1_when_the_suite_is_broken(toy: Toy, tmp_path: Path) -> None:
@@ -285,3 +287,64 @@ def test_verbose_flag_is_accepted(toy: Toy) -> None:
     result = invoke("-v", "validate", "--config", str(toy.config))
 
     assert result.exit_code == EXIT_OK
+
+
+def test_audit_text_is_plain_and_md_is_markdown(toy: Toy, tmp_path: Path) -> None:
+    _run(toy, tmp_path / "r.json")
+    args = (
+        "audit",
+        "--config",
+        str(toy.config),
+        "--suite",
+        "toy",
+        "--run",
+        str(tmp_path / "r.json"),
+    )
+
+    text = invoke(*args)
+    md = invoke(*args, "--format", "md")
+    bad = invoke(*args, "--format", "html")
+
+    assert text.exit_code == md.exit_code == EXIT_OK
+    assert "&gt;" not in text.stdout
+    assert "&amp;" not in text.stdout
+    assert md.stdout != text.stdout or "&" not in md.stdout
+    assert bad.exit_code == EXIT_ERROR
+
+
+RUBRIC = "name: r\nversion: 1\ncriteria:\n  - id: right\n    question: Is it right?\n"
+
+
+def test_audit_without_a_run_honours_trials_cache_and_skips_the_judge(
+    toy: Toy, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("KASAUTI_UNSET_JUDGE_KEY", raising=False)
+    (toy.root / "rubric.yaml").write_text(RUBRIC, encoding="utf-8")
+    suite = toy.suite()
+    suite["checks"].append(
+        {
+            "check": "judge",
+            "metric": "judged",
+            "rubric": "rubric.yaml",
+            "model": "m",
+            "api_key_env": "KASAUTI_UNSET_JUDGE_KEY",
+        }
+    )
+    toy.write_suite(suite)
+    cache = tmp_path / "audit-cache"
+
+    result = invoke(
+        "audit",
+        "--config",
+        str(toy.config),
+        "--suite",
+        "toy",
+        "--trials",
+        "2",
+        "--cache-dir",
+        str(cache),
+    )
+
+    assert result.exit_code == EXIT_OK, result.stdout + result.stderr
+    assert len(list(cache.glob("*.json"))) == 2 * TOY_CASES
+    assert toy.calls() == 2 * TOY_CASES

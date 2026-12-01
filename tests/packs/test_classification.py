@@ -129,3 +129,13 @@ def test_pack_surface() -> None:
     assert set(PACK.checks()) == {"label_in_set"}
     assert "label_swap" in PACK.mutators()
     assert (PACK.template() / "kasauti.yaml").is_file()
+
+
+def test_per_class_accuracy_error_names_ids_but_no_input_or_output_value() -> None:
+    case = Case(id="known", input={"text": "SECRET-INPUT"}, expected={"label": "bug"})
+    stray = _out({"label": "SECRET-OUTPUT"}, "stray-id")
+    with pytest.raises(ValueError, match="unknown case") as info:
+        per_class_accuracy([case], [_out({"label": "SECRET-LABEL"}, "known"), stray])
+    message = str(info.value)
+    assert "stray-id" in message
+    assert "SECRET" not in message

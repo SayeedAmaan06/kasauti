@@ -69,11 +69,11 @@ jobs:
           make_repo regressed
           cfg=.selftest/regressed/kasauti.yaml
           sed -i.orig \
-            -e 's|run: "python toy_target.py"|run: "python toy_target.py --regress 0.2"|' \
+            -e 's|run: "{python} toy_target.py"|run: "{python} toy_target.py --regress 0.2"|' \
             -e 's|fingerprint: \["toy_target.py"\]|fingerprint: ["toy_target.py", "kasauti.yaml"]|' \
             "$cfg"
           rm "$cfg.orig"
-          grep -q -- 'toy_target.py --regress 0.2"' "$cfg" || { echo "::error::regress edit did not apply"; exit 1; }
+          grep -qF -- 'run: "{python} toy_target.py --regress 0.2"' "$cfg" || { echo "::error::regress edit did not apply"; exit 1; }
           grep -q '"kasauti.yaml"\]' "$cfg" || { echo "::error::fingerprint edit did not apply"; exit 1; }
           commit .selftest/regressed -am "head: regressed target"
       - name: Gate a clean change (must pass)

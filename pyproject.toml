@@ -1,5 +1,6 @@
 [build-system]
-requires = ["hatchling>=1.25"]
+# Exact pin: the build backend runs in the release job that attests the artifact.
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [project]

@@ -212,8 +212,8 @@ def test_graded_identical_runs_carry_no_evidence_of_a_drop() -> None:
     assert answer.kind == "graded"
     assert answer.delta == 0.0
     assert answer.p_worse == 0.0
-    # Zero spread: the smallest failing drop is the tolerance itself.
-    assert answer.detectable_drop == pytest.approx(0.05)
+    # Zero spread says nothing about the noise of a real change: no detectable drop.
+    assert answer.detectable_drop is None
     assert decide(compare(run, run, gate), gate).status == "pass"
 
 
@@ -275,7 +275,8 @@ def test_tiny_binary_suite_never_reports_infinity() -> None:
     run = scored_run(passes("c", 3))
     for d in compare(run, run, GATE).deltas:
         assert d.detectable_drop is None or math.isfinite(d.detectable_drop)
-        assert all(math.isfinite(v) for v in (d.base, d.head, d.delta, d.low, d.high))
+        bounds = [v for v in (d.low, d.high) if v is not None]
+        assert all(math.isfinite(v) for v in (d.base, d.head, d.delta, *bounds))
 
 
 def test_trial_scores_average_per_case_and_pass_k_needs_every_trial() -> None:
@@ -486,11 +487,19 @@ def test_one_unit_graded_comparison_round_trips_through_json() -> None:
 
 
 def test_detectable_drop_accounts_for_the_holm_family() -> None:
+    # The family is the gated metrics the comparison actually has; cost and latency are
+    # always present, so gating them widens the family.
     base = scored_run(passes("c", 60, failing=[1, 2, 3]))
     head = scored_run(passes("c", 60, failing=[4, 5, 6]))
     one = GateSpec(draws=1000, metrics={"answer": MetricGate(max_drop=0.05)})
     ten = one.model_copy(
-        update={"metrics": {f"m{i}": MetricGate(max_drop=0.05) for i in range(10)}}
+        update={
+            "metrics": {
+                "answer": MetricGate(max_drop=0.05),
+                "cost_usd": MetricGate(max_rise=0.01),
+                "latency_ms": MetricGate(max_rise=5.0),
+            }
+        }
     )
     single = _delta(compare(base, head, one).deltas, "answer").detectable_drop
     family = _delta(compare(base, head, ten).deltas, "answer").detectable_drop
@@ -548,7 +557,7 @@ def test_empty_head_run_is_all_errors() -> None:
     assert compare(scored_run(passes("c", 25)), run_of([]), GATE).error_rate == 1.0
 
 
-def test_broken_safety_check_counts_as_a_failure_and_an_error() -> None:
+def test_broken_safety_check_is_unchecked_not_a_failure_and_counts_as_an_error() -> None:
     entries = [Entry(case_id=f"c{i}", results=(result("answer", 1.0),)) for i in range(19)]
     entries.append(
         Entry(
@@ -558,5 +567,7 @@ def test_broken_safety_check_counts_as_a_failure_and_an_error() -> None:
         )
     )
     cmp = compare(run_of(entries), run_of(entries), GATE)
-    assert cmp.safety_failures == ["s1: no_leak (trial 0)"]
+    # Lead decision: an outage of a safety check is unchecked (gate error), not a failure.
+    assert cmp.safety_failures == []
+    assert cmp.safety_unchecked == ["s1"]
     assert cmp.error_rate == pytest.approx(1 / 20)

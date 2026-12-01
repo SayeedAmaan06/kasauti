@@ -70,11 +70,40 @@ _HANDLER.setFormatter(logging.Formatter(f"{PREFIX} %(levelname)s: %(name)s: %(me
 _LOGGER = logging.getLogger("kasauti")
 
 
-def setup_logging(verbose: bool) -> None:
-    """Log Kasauti's own records to stderr: warnings by default, everything with -v."""
+def setup_logging(verbose: bool) -> Callable[[], None]:
+    """Log Kasauti's own records to stderr: warnings by default, everything with -v.
+
+    Returns the undo: it puts the ``kasauti`` logger's level and handlers back as they
+    were, so a command run in-process (tests, embedding) leaves no state behind.
+    """
+    level, handlers = _LOGGER.level, list(_LOGGER.handlers)
     _LOGGER.setLevel(logging.DEBUG if verbose else logging.WARNING)
     if _HANDLER not in _LOGGER.handlers:
         _LOGGER.addHandler(_HANDLER)
+
+    def restore() -> None:
+        _LOGGER.setLevel(level)
+        for handler in list(_LOGGER.handlers):
+            if handler not in handlers:
+                _LOGGER.removeHandler(handler)
+
+    return restore
+
+
+def utf8_streams() -> None:
+    """Write stdout and stderr as UTF-8, replacing what cannot be encoded.
+
+    On Windows a pipe defaults to the ANSI code page, so a non-ASCII case id would
+    raise ``UnicodeEncodeError`` after the verdict is known and turn it into exit 2.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if not callable(reconfigure):
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError) as exc:  # a closed or detached stream: leave it be
+            _LOGGER.debug("could not reconfigure a stream: %s", type(exc).__name__)
 
 
 def _verbose() -> bool:
@@ -87,7 +116,17 @@ def error_line(message: str) -> None:
 
 
 def warning_line(message: str) -> None:
-    typer.echo(f"{PREFIX} warning: {message}", err=True)
+    # One line, always: a line break could start a GitHub workflow command such as ::add-mask::.
+    flat = " ".join(message.splitlines())
+    typer.echo(f"{PREFIX} warning: {flat}", err=True)
+
+
+def _quoting_message(exc: Exception) -> str:
+    """An encode error is raised while printing (the terminal could not show a
+    character); the others while decoding what was read."""
+    if isinstance(exc, UnicodeEncodeError):
+        return "UnicodeEncodeError while writing output; set PYTHONIOENCODING=utf-8"
+    return f"{type(exc).__name__} while reading input; rerun with -v for details"
 
 
 def _message(exc: Exception) -> str:
@@ -99,7 +138,7 @@ def _message(exc: Exception) -> str:
         locs = sorted({".".join(str(p) for p in e["loc"]) or "value" for e in exc.errors()})
         return f"invalid {exc.title}: {', '.join(locs)}"
     if isinstance(exc, (*_QUOTING_ERRORS, KeyError)):
-        return f"{type(exc).__name__} while reading input; rerun with -v for details"
+        return _quoting_message(exc)
     if isinstance(exc, KNOWN_ERRORS):
         return str(exc) or type(exc).__name__
     if isinstance(exc, OSError):

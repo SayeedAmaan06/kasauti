@@ -47,3 +47,36 @@ def test_doc_covers_fork_cache_secrets_and_permissions() -> None:
         "holdout",
     ):
         assert phrase in text, phrase
+
+
+def test_doc_matches_the_hardened_layout() -> None:
+    text = " ".join(DOC.read_text(encoding="utf-8").split()).lower()
+    for phrase in (
+        # The gate runs without the token; a separate step comments.
+        "--no-comment",
+        "kasauti comment --report",
+        "only step given `github_token`",
+        "never changes the job's result",
+        # Forks are advisory; binding needs a base-repository required workflow.
+        "advisory",
+        "ruleset",
+        "required workflow",
+        # Dependabot and forks get empty secrets.
+        "dependabot",
+        # Environment check around setup-command.
+        "deny list",
+        "https_proxy",
+        "ld_preload",
+        # Hashed installs.
+        "--require-hashes",
+        "--no-deps",
+        # Artifact contents.
+        "trace.args",
+        "model outputs",
+        # Release.
+        "required reviewers",
+        "repository setting",
+        "attest",
+        "bill of materials",
+    ):
+        assert phrase in text, phrase

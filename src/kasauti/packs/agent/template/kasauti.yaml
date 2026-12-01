@@ -5,7 +5,7 @@ suites:
     pack: agent
     target:
       type: command
-      run: python target.py
+      run: "{python} target.py"
       timeout_s: 30
     cases: cases.jsonl
     fingerprint:

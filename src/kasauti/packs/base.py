@@ -45,6 +45,14 @@ class BuiltinPack:
         return dict(self._checks)
 
     def perturbations(self) -> dict[str, Perturbation]:
+        """Fresh perturbation objects by name.
+
+        A perturbation may also offer ``with_root(root) -> Perturbation``, returning a
+        copy whose relative paths resolve against ``root``, the directory holding
+        ``kasauti.yaml``. The command line calls ``with_root`` on any perturbation that
+        offers it before applying it (the image operators of the extraction pack do);
+        a perturbation without the method is used as built.
+        """
         return {name: make() for name, make in self._perturbations.items()}
 
     def mutators(self) -> dict[str, Mutator]:

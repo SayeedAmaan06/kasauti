@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import math
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
 
@@ -10,20 +10,29 @@ import typer
 
 from kasauti import aggregate, commands_suite
 from kasauti.commands_base import guarded
+from kasauti.compare import DETECT_POWER, judge_scale, planned_detectable_drop
 from kasauti.config import ConfigError, check_config, load_config
 from kasauti.files import CliError, read_run
 from kasauti.judge.check import JudgeCheck
 from kasauti.loader import CaseFileError
 from kasauti.manifest import calibration_matches
-from kasauti.models import EXIT_ERROR, LOWER_IS_BETTER, Case, GateSpec, RunResult, SuiteConfig
+from kasauti.models import (
+    EXIT_ERROR,
+    LOWER_IS_BETTER,
+    Calibration,
+    Case,
+    GateSpec,
+    RunResult,
+    SuiteConfig,
+)
 from kasauti.packs.registry import get_pack, load_packs
 from kasauti.protocols import Check, Pack
-from kasauti.stats.power import detectable_drop
 from kasauti.wiring import (
     ClientPool,
     build_checks,
     config_root,
     find_suite,
+    judge_preflight_problems,
     known_checks,
     load_project,
     load_suite_cases,
@@ -34,7 +43,8 @@ from kasauti.wiring import (
 ConfigOpt = Annotated[Path, typer.Option("--config", help="Path to kasauti.yaml.")]
 DEFAULT_CONFIG = Path("kasauti.yaml")
 DEFAULT_DISCORDANCE = (0.05, 0.10, 0.20)
-DETECT_POWER = 0.8
+# Largest discordance passed on: the power model needs a rate below 1.
+MAX_DISCORDANCE = 0.99
 
 
 # --------------------------------------------------------------------------
@@ -72,15 +82,16 @@ def init(
 # --------------------------------------------------------------------------
 
 
-def _calibration_problems(checks: list[Check]) -> list[str]:
-    problems = []
-    for check in checks:
-        cal = getattr(check, "calibration", None)
-        if (
-            isinstance(check, JudgeCheck)
-            and cal is not None
-            and not calibration_matches(cal, check)
-        ):
+def judge_checks(checks: list[Check]) -> list[JudgeCheck]:
+    return [c for c in checks if isinstance(c, JudgeCheck)]
+
+
+def _judge_problems(checks: list[Check]) -> list[str]:
+    """Each judge's ``preflight`` problems, and calibrations that will be ignored."""
+    problems = judge_preflight_problems(checks)
+    for check in judge_checks(checks):
+        cal = check.calibration
+        if cal is not None and not calibration_matches(cal, check):
             problems.append(
                 f"check {check.name!r} (metric {check.metric!r}): the calibration was measured "
                 "for another rubric, model or threshold; it will be ignored"
@@ -99,7 +110,7 @@ def _suite_problems(suite: SuiteConfig, root: Path, packs: dict[str, Pack]) -> l
         checks = build_checks(suite, root, packs, ClientPool())
     except ValueError as exc:
         return [str(exc)]
-    problems = _calibration_problems(checks)
+    problems = _judge_problems(checks)
     if not _files_exist(suite, root):
         return problems  # check_config already names the missing file
     try:
@@ -146,16 +157,6 @@ def validate(config: ConfigOpt = DEFAULT_CONFIG) -> None:
 # --------------------------------------------------------------------------
 
 
-def _detect_threshold(gate: GateSpec) -> float:
-    """The blocking probability the first Holm step uses, as ``compare`` does."""
-    m = sum(
-        1
-        for name, rule in gate.metrics.items()
-        if (rule.max_rise if name in LOWER_IS_BETTER else rule.max_drop) is not None
-    )
-    return 1.0 - (1.0 - gate.p_threshold) / max(1, m)
-
-
 def _units(cases: list[Case]) -> int:
     return len({c.cluster or f"case:{c.id}" for c in cases if c.tier == "quality"})
 
@@ -175,29 +176,55 @@ def trial_discordance(run: RunResult, metric: str) -> float | None:
     return sum(rates) / len(rates)
 
 
-def _drop_line(n: int, discordance: float, gate: GateSpec) -> str:
-    drop = detectable_drop(
-        n,
-        min(discordance, 0.99),
-        power=DETECT_POWER,
-        seed=gate.seed,
-        p_threshold=_detect_threshold(gate),
+@dataclass(frozen=True)
+class _Rule:
+    """What the gate's drop rule needs to know about one metric, besides the data."""
+
+    gate: GateSpec
+    metric: str
+    judge: JudgeCheck | None = None
+
+    @property
+    def calibration(self) -> Calibration | None:
+        if self.judge is None or self.judge.calibration is None:
+            return None
+        cal = self.judge.calibration
+        return cal if calibration_matches(cal, self.judge) else None
+
+    def describe(self) -> str:
+        tolerance = max(0.0, self.gate.metrics[self.metric].max_drop or 0.0)
+        text = f"max_drop {tolerance:g}"
+        if self.judge is None:
+            return text
+        if self.calibration is not None and judge_scale(self.calibration) != 1.0:
+            text += f", judge-corrected (1/J {judge_scale(self.calibration):.2f})"
+        if not self.judge.can_block:
+            text += ", capped at warn: its judge is not calibrated to block"
+        return text
+
+
+def _drop_line(n: int, discordance: float, rule: _Rule) -> str:
+    """The detectable drop the gate itself would print: ``compare.planned_detectable_drop``."""
+    drop = planned_detectable_drop(
+        n, min(discordance, MAX_DISCORDANCE), rule.gate, rule.metric, calibration=rule.calibration
     )
-    shown = "none: the suite is too small" if math.isinf(drop) else f"{drop:.3f}"
+    shown = "none: the suite is too small" if drop is None else f"{drop:.3f}"
     return f"discordance {discordance:.2f}: smallest detectable drop {shown}"
 
 
-def _metric_lines(metric: str, n: int, run: RunResult | None, gate: GateSpec) -> list[str]:
+def _metric_lines(n: int, run: RunResult | None, rule: _Rule) -> list[str]:
+    metric = rule.metric
     measured = trial_discordance(run, metric) if run is not None else None
     if run is not None:
-        values = aggregate.metric_case_values(run, metric)
+        judge = metric in run.manifest.judge_metrics
+        values = aggregate.metric_case_values(run, metric, judge=judge)
         n = len(aggregate.to_units(values, run.clusters)) or n
-    lines = [f"{metric}: {n} unit(s)"]
+    lines = [f"{metric}: {n} unit(s), {rule.describe()}"]
     if measured is not None:
-        return [*lines, f"  {_drop_line(n, measured, gate)} (measured across trials)"]
+        return [*lines, f"  {_drop_line(n, measured, rule)} (measured across trials)"]
     if run is not None:
         lines.append("  the run has one trial, so discordance is not measured; assumed values:")
-    return lines + [f"  {_drop_line(n, d, gate)}" for d in DEFAULT_DISCORDANCE]
+    return lines + [f"  {_drop_line(n, d, rule)}" for d in DEFAULT_DISCORDANCE]
 
 
 @guarded
@@ -208,17 +235,20 @@ def power(
     config: ConfigOpt = DEFAULT_CONFIG,
 ) -> None:
     """Print, per gated metric, the smallest drop the suite would catch 4 times in 5."""
-    loaded, _ = load_project(config)
+    loaded, packs = load_project(config)
     spec = find_suite(loaded, suite)
-    cases = load_suite_cases(spec, config_root(config), "dev").cases
+    root = config_root(config)
+    cases = load_suite_cases(spec, root, "dev").cases
     recorded = read_run(run) if run is not None else None
     gated = sorted(m for m in spec.gate.metrics if m not in LOWER_IS_BETTER)
     if not gated:
         typer.echo(f"suite {suite}: no higher-is-better metric is gated")
         return
+    judges = {c.metric: c for c in judge_checks(build_checks(spec, root, packs, ClientPool()))}
     typer.echo(f"suite {suite}: power {DETECT_POWER:.0%}, paired pass-or-fail units")
     for metric in gated:
-        for line in _metric_lines(metric, _units(cases), recorded, spec.gate):
+        rule = _Rule(spec.gate, metric, judges.get(metric))
+        for line in _metric_lines(_units(cases), recorded, rule):
             typer.echo(line)
 
 

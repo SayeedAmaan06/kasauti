@@ -7,12 +7,13 @@ changed copy with ``model_copy(update=...)``.
 
 from __future__ import annotations
 
-import ipaddress
 from datetime import datetime
 from typing import Any, Literal
-from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+# Re-exported: `kasauti.models.check_target_url` is part of the contract.
+from kasauti.urls import check_target_url as check_target_url  # noqa: PLC0414
 
 SCHEMA_VERSION = 1
 
@@ -45,36 +46,6 @@ def check_schema_version(found: int, what: str) -> None:
             f"{what} has schema_version {found}; this kasauti reads version "
             f"{SCHEMA_VERSION}. Upgrade kasauti or migrate the file."
         )
-
-
-_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
-_METADATA_HOSTS = frozenset({"metadata.google.internal", "metadata.azure.internal"})
-
-
-def check_target_url(url: str) -> None:
-    """Refuse a target URL that would send secrets in clear text or reach link-local hosts.
-
-    ``https`` is required except for loopback hosts, where a product's own dev
-    server runs. Cloud metadata endpoints and link-local addresses are refused.
-    """
-    parts = urlsplit(url)
-    # A trailing dot names the same host; strip it so it cannot dodge the checks below.
-    host = (parts.hostname or "").lower().rstrip(".")
-    if parts.scheme not in {"http", "https"} or not host:
-        raise ValueError("a target url must be an http(s) URL with a host")
-    if parts.username or parts.password:
-        raise ValueError("a target url may not carry credentials; use env and headers")
-    if host in _METADATA_HOSTS:
-        raise ValueError("a target url may not point at a cloud metadata endpoint")
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        address = None
-    if address is not None and address.is_link_local:
-        raise ValueError("a target url may not point at a link-local address")
-    loopback = host in _LOOPBACK_HOSTS or (address is not None and address.is_loopback)
-    if parts.scheme == "http" and not loopback:
-        raise ValueError("a target url must use https unless the host is loopback")
 
 
 class Model(BaseModel):
@@ -217,6 +188,8 @@ class Comparison(Model):
     # Safety cases whose head output errored, so nothing could be checked. The gate
     # treats any entry as `error`: an unverified safety case never passes quietly.
     safety_unchecked: list[str] = Field(default_factory=list)
+    # Safety-tier cases present in base and absent from head. The gate warns on any entry.
+    safety_removed: list[str] = Field(default_factory=list)
     error_rate: float = 0
     notes: list[str] = Field(default_factory=list)
 
@@ -254,7 +227,8 @@ class TargetSpec(Model):
     # Header values may reference allowed variables as ${NAME}.
     headers: dict[str, str] = Field(default_factory=dict)
     timeout_s: float = 60
-    retries: int = 1
+    # Two retries by default: one flaky model call must not turn a run into an error.
+    retries: int = 2
     concurrency: int = 4
 
     @model_validator(mode="after")
@@ -325,6 +299,10 @@ class MetricGate(Model):
     max_drop: float | None = None
     max: float | None = None
     max_rise: float | None = None
+    # Reliability floors, used when the suite runs more than one trial: the share of
+    # cases passing every trial, and the share whose trials all agree.
+    min_pass_k: float | None = None
+    min_consistency: float | None = None
 
 
 class GateSpec(Model):
@@ -334,7 +312,9 @@ class GateSpec(Model):
     seed: int = 0
     draws: int = 20000
     # A drop blocks when P(head is worse) reaches this, after the Holm step-down.
-    p_threshold: float = 0.95
+    # 0.97 is the smallest value at which the simulation study (sim/results.md) measured a
+    # wrong block in at most 5% of no-change runs, for 30 to 300 cases and 1 to 20 metrics.
+    p_threshold: float = 0.97
     # Below this many shared units the comparison rule is skipped.
     min_shared_cases: int = 20
 

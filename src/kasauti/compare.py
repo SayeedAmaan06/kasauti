@@ -2,7 +2,11 @@
 
 Aggregation follows "Metric aggregation" in AGENTS.md; the per-run reductions live in
 ``kasauti.aggregate``. Binary metrics use the paired Dirichlet comparison and graded
-metrics the paired comparison from ``kasauti.stats.paired``.
+metrics the paired comparison from ``kasauti.stats.paired``. ``delta`` is always the
+raw paired difference on shared units, head minus base; ``low`` and ``high`` are the
+posterior (binary) or t (graded) interval, and ``p_worse`` the evidence that head is
+worse, read from the lower tail for ordinary metrics and the upper tail for
+``cost_usd`` and ``latency_ms``.
 """
 
 from __future__ import annotations
@@ -10,7 +14,6 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from statistics import NormalDist
 
 from kasauti import aggregate
 from kasauti.judge.calibration import corrected, judge_can_block
@@ -24,15 +27,18 @@ from kasauti.models import (
     RunManifest,
     RunResult,
 )
-from kasauti.stats.paired import Paired, paired_binary, paired_graded
-from kasauti.stats.power import detectable_drop, detectable_drop_graded
+from kasauti.stats.correction import corrected_change, youden
+from kasauti.stats.paired import Paired, paired_change
+from kasauti.stats.power import diffs_detectable_drop
 
 # The detectable drop is the smallest true drop caught this often.
 DETECT_POWER = 0.8
 # Interval level used for the calibration widening, matching the paired_* defaults.
 LEVEL = 0.95
-# Pseudo-trials added to q0 and q1 before their variance is taken, as in corrected().
-_CAL_PSEUDO = 2.0
+# The skipped_reason of every metric when there is no base run to compare against.
+NO_BASE_REASON = "no base run"
+# Start of the note naming safety-tier cases present in base and absent from head.
+REMOVED_SAFETY_NOTE = aggregate.REMOVED_SAFETY_NOTE
 
 
 @dataclass(frozen=True)
@@ -48,66 +54,65 @@ class _Side:
 
 
 @dataclass(frozen=True)
-class _Pairing:
-    """The shared units of one metric, in matching order."""
-
-    base: tuple[float, ...]
-    head: tuple[float, ...]
-    members: tuple[tuple[str, ...], ...]
-
-    @property
-    def n(self) -> int:
-        return len(self.base)
-
-    @property
-    def diffs(self) -> list[float]:
-        return [h - b for b, h in zip(self.base, self.head, strict=True)]
-
-
-@dataclass(frozen=True)
 class _Context:
     clusters: Mapping[str, str]
     gate: GateSpec
-    # Blocking probability used for the detectable drop, adjusted for the Holm family.
-    detect_threshold: float
     # Gated tolerance per metric (max_drop, or max_rise for cost and latency), at least 0.
     limits: Mapping[str, float]
 
 
-def compare(base: RunResult, head: RunResult, gate: GateSpec) -> Comparison:
+@dataclass(frozen=True)
+class _Draft:
+    """A metric's delta before its detectable drop, which needs the whole family."""
+
+    delta: MetricDelta
+    kind: MetricKind
+    pairing: aggregate.Pairing
+    # Factor the judge correction applied to the change (1 / J), else 1.0.
+    scale: float
+
+
+def compare(base: RunResult | None, head: RunResult, gate: GateSpec) -> Comparison:
     """Compare ``head`` against ``base`` under the aggregation conventions.
 
     ``base`` and ``head`` levels are means over each run's own units, so the head
-    floor covers added cases too; ``delta``, its interval and ``p_worse`` come from the
-    paired comparison over shared units only. Clusters come from the head run's map,
-    falling back to base for cases head does not map. Judge-scored metrics (the head
-    manifest's ``judge_metrics``) are fed by ``passed``. A quality metric with no
-    usable result in head is left out with a note; one missing from base is reported
-    with ``n = 0``, no interval and a ``skipped_reason``.
+    floor covers added cases too; ``delta`` (raw, head minus base), its interval and
+    ``p_worse`` come from the paired comparison over shared units only. Clusters come
+    from the head run's map, falling back to base. Judge-scored metrics (the head
+    manifest's ``judge_metrics``) are fed by ``passed``. A quality metric with no usable
+    result in head is left out with a note; one missing from base is reported with
+    ``n = 0``, no interval and a ``skipped_reason``. With no base run (``None``, or a
+    stand-in run with no outputs and no scores) every metric is skipped with
+    ``NO_BASE_REASON`` and the error rate is head's own. An errored case is never
+    counted as a failed result: it leaves the pairing and a note says so.
     """
-    ctx = _Context(
-        clusters={**base.clusters, **head.clusters},
-        gate=gate,
-        detect_threshold=_detect_threshold(gate),
-        limits=_limits(gate),
-    )
-    notes: list[str] = []
-    deltas: list[MetricDelta] = []
-    metrics = sorted(aggregate.quality_metrics(base) | aggregate.quality_metrics(head))
+    if base is not None and not base.outputs and not base.scores:
+        base = None
+    other = base or RunResult(manifest=head.manifest, outputs=[], scores=[])
+    ctx = _Context(clusters={**other.clusters, **head.clusters}, gate=gate, limits=_limits(gate))
+    notes: list[str] = [] if base else [f"comparison skipped: {NO_BASE_REASON}"]
+    metrics = sorted(aggregate.quality_metrics(other) | aggregate.quality_metrics(head))
+    drafts: list[_Draft] = []
     for metric in [*metrics, *aggregate.DERIVED_METRICS]:
-        d = _compare_metric(metric, base, head, ctx, notes)
-        if d is not None:
-            deltas.append(d)
-    failures, safety_notes = aggregate.safety_report(base, head)
-    base_ids, head_ids = aggregate.case_ids(base), aggregate.case_ids(head)
+        draft = _compare_metric(metric, base, head, ctx, notes)
+        if draft is not None:
+            drafts.append(draft)
+    if base is not None:
+        notes += aggregate.skip_notes([d.delta for d in drafts])
+    family = [d for d in drafts if d.delta.metric in ctx.limits and not d.delta.skipped_reason]
+    threshold = detect_threshold(gate, len(family))
+    failures, safety_notes = aggregate.safety_report(other, head)
+    base_ids, head_ids = aggregate.case_ids(other), aggregate.case_ids(head)
+    rates = [aggregate.error_rate(r) for r in ([base] if base else []) + [head]]
     return Comparison(
-        deltas=deltas,
+        deltas=[_with_detectable(d, ctx, threshold) for d in drafts],
         added=sorted(head_ids - base_ids),
         removed=sorted(base_ids - head_ids),
         safety_failures=failures,
         safety_unchecked=aggregate.safety_unchecked(head),
-        error_rate=max(aggregate.error_rate(base), aggregate.error_rate(head)),
-        notes=notes + safety_notes,
+        safety_removed=aggregate.removed_safety_cases(base, head) if base else [],
+        error_rate=max(rates),
+        notes=notes + aggregate.run_notes(base, head) + safety_notes,
     )
 
 
@@ -134,14 +139,57 @@ def _limits(gate: GateSpec) -> dict[str, float]:
     return limits
 
 
-def _detect_threshold(gate: GateSpec) -> float:
-    """``1 - (1 - p_threshold) / m`` over the ``m`` gated comparison metrics.
+def detect_threshold(gate: GateSpec, family_size: int) -> float:
+    """``1 - (1 - p_threshold) / m``: the per-test threshold behind a detectable drop.
 
-    The Holm step-down tests the first metric at ``alpha / m``, so this keeps the
-    printed detectable drop from being optimistic for a suite with several rules.
+    ``m`` is the size of the gate's Holm family: the gated metrics with a ``max_drop``
+    or ``max_rise`` rule that are compared (``compare`` counts those present and not
+    skipped; ``planned_detectable_drop`` counts every such rule). The first Holm step
+    tests at ``alpha / m``, so this keeps the printed drop from being optimistic. An
+    ``m`` below 1 counts as 1.
     """
-    m = len(_limits(gate))
-    return 1.0 - (1.0 - gate.p_threshold) / max(1, m)
+    return 1.0 - (1.0 - gate.p_threshold) / max(1, family_size)
+
+
+def judge_scale(cal: Calibration | None) -> float:
+    """``1 / J`` for a calibration that can correct judge scores, else 1.0.
+
+    A corrected change is the raw one times this factor, so the gate's tolerance on a
+    corrected metric is ``limit / scale`` in raw units.
+    """
+    if cal is None or youden(cal) <= 0 or min(cal.n0, cal.n1) < 1:
+        return 1.0
+    return 1.0 / youden(cal)
+
+
+def planned_detectable_drop(
+    n: int,
+    discordance: float,
+    gate: GateSpec,
+    metric: str,
+    *,
+    calibration: Calibration | None = None,
+    family_size: int | None = None,
+) -> float | None:
+    """The detectable drop the gate would print for a pass-or-fail metric, before a run.
+
+    ``n`` paired units whose base and head disagree at rate ``discordance`` (in
+    ``[0, 1)``), under the gate's full drop rule: power ``DETECT_POWER``, the threshold
+    ``detect_threshold(gate, family_size)`` (default: every gated comparison rule), the
+    metric's ``max_drop`` and, for a judge metric whose ``calibration`` can correct
+    scores, the ``1 / J`` judge correction. None when no drop is detectable.
+    """
+    limits = _limits(gate)
+    size = len(limits) if family_size is None else family_size
+    return aggregate.binary_detectable_drop(
+        n,
+        discordance,
+        threshold=detect_threshold(gate, size),
+        limit=limits.get(metric, 0.0),
+        scale=judge_scale(calibration),
+        seed=gate.seed,
+        power=DETECT_POWER,
+    )
 
 
 # --------------------------------------------------------------------------
@@ -150,60 +198,53 @@ def _detect_threshold(gate: GateSpec) -> float:
 
 
 def _compare_metric(
-    metric: str, base: RunResult, head: RunResult, ctx: _Context, notes: list[str]
-) -> MetricDelta | None:
+    metric: str, base: RunResult | None, head: RunResult, ctx: _Context, notes: list[str]
+) -> _Draft | None:
     judge = metric in head.manifest.judge_metrics
-    base_cases, head_cases = _case_values(base, metric, judge), _case_values(head, metric, judge)
+    head_cases = aggregate.case_values(head, metric, judge=judge)
+    base_cases = aggregate.case_values(base, metric, judge=judge) if base is not None else {}
     if not head_cases:
         if base_cases:
             notes.append(f"{metric}: no usable result in head; not compared")
         return None
     base_side, head_side = _side(base_cases, ctx.clusters), _side(head_cases, ctx.clusters)
-    raw = _metric_delta(metric, base_side, head_side, ctx)
-    if judge and raw.skipped_reason is None and _judge_changed(metric, base, head):
-        reason = "the judge rubric or model changed between base and head"
-        raw = raw.model_copy(update={"skipped_reason": reason, "detectable_drop": None})
-    units = (len(base_side.units), len(head_side.units))
-    pass_k, consistency = (None, None)
-    if metric not in LOWER_IS_BETTER:
-        pass_k, consistency = aggregate.reliability(head, metric, head.manifest.trials)
-    d = _maybe_correct(raw, head, units, notes)
-    if d.skipped_reason is not None:
-        notes.append(f"{metric}: comparison rule skipped: {d.skipped_reason}")
-    return d.model_copy(update={"pass_k": pass_k, "consistency": consistency})
+    pairing = aggregate.pair_units(base_cases, head_cases, ctx.clusters)
+    kind = _kind(metric, base_side, head_side)
+    raw = _metric_delta(metric, kind, pairing, (base_side, head_side), ctx.gate)
+    reason = _override_reason(metric, base, head, raw)
+    if reason is not None:
+        raw = raw.model_copy(update={"skipped_reason": reason})
+    d, scale = _maybe_correct(raw, head, (len(base_side.units), len(head_side.units)), notes)
+    d = d.model_copy(update=_reliability(metric, head, notes))
+    return _Draft(delta=d, kind=kind, pairing=pairing, scale=scale)
 
 
-def _judge_changed(metric: str, base: RunResult, head: RunResult) -> bool:
-    key = f"judge:{metric}"
-    b, h = base.manifest, head.manifest
-    return b.rubric_hashes.get(metric) != h.rubric_hashes.get(metric) or b.models.get(
-        key
-    ) != h.models.get(key)
+def _override_reason(
+    metric: str, base: RunResult | None, head: RunResult, d: MetricDelta
+) -> str | None:
+    if base is None:
+        return NO_BASE_REASON
+    judge = metric in head.manifest.judge_metrics
+    if judge and d.skipped_reason is None and aggregate.judge_changed(metric, base, head):
+        return "the judge rubric or model changed between base and head"
+    return None
 
 
-def _case_values(run: RunResult, metric: str, judge: bool) -> dict[str, float]:
-    if metric in aggregate.DERIVED_METRICS:
-        return aggregate.derived_case_values(run, metric)
-    return aggregate.metric_case_values(run, metric, judge=judge)
+def _reliability(metric: str, head: RunResult, notes: list[str]) -> dict[str, float | None]:
+    if metric in LOWER_IS_BETTER:
+        return {"pass_k": None, "consistency": None}
+    trials = head.manifest.trials
+    pass_k, consistency = aggregate.reliability(head, metric, trials)
+    excluded = aggregate.reliability_excluded(head, metric, trials)
+    if excluded:
+        notes.append(
+            f"{metric}: pass_k and consistency leave out {excluded} case(s) with an errored trial"
+        )
+    return {"pass_k": pass_k, "consistency": consistency}
 
 
 def _side(cases: dict[str, float], clusters: Mapping[str, str]) -> _Side:
     return _Side(cases=cases, units=aggregate.to_units(cases, clusters))
-
-
-def _pair(base: _Side, head: _Side, clusters: Mapping[str, str]) -> _Pairing:
-    """Units built from the cases scored on both sides, so the pairing is exact."""
-    members = aggregate.unit_members(base.cases.keys() & head.cases.keys(), clusters)
-    keys = sorted(members)
-
-    def unit_mean(side: _Side, key: str) -> float:
-        return math.fsum(side.cases[c] for c in members[key]) / len(members[key])
-
-    return _Pairing(
-        base=tuple(unit_mean(base, k) for k in keys),
-        head=tuple(unit_mean(head, k) for k in keys),
-        members=tuple(tuple(members[k]) for k in keys),
-    )
 
 
 def _kind(metric: str, base: _Side, head: _Side) -> MetricKind:
@@ -213,28 +254,29 @@ def _kind(metric: str, base: _Side, head: _Side) -> MetricKind:
     return "binary" if all(v in (0.0, 1.0) for v in values) else "graded"
 
 
-def _metric_delta(metric: str, base: _Side, head: _Side, ctx: _Context) -> MetricDelta:
-    pairing = _pair(base, head, ctx.clusters)
-    kind = _kind(metric, base, head)
-    stats = _paired_stats(kind, pairing, ctx.gate)
-    p_worse = 1.0 - stats.p_worse if metric in LOWER_IS_BETTER else stats.p_worse
-    finite = math.isfinite(stats.low) and math.isfinite(stats.high)
-    flipped_to_fail, flipped_to_pass = _flips(kind, pairing)
-    skipped = _skip_reason(pairing.n, finite, ctx.gate)
+def _metric_delta(
+    metric: str,
+    kind: MetricKind,
+    pairing: aggregate.Pairing,
+    sides: tuple[_Side, _Side],
+    gate: GateSpec,
+) -> MetricDelta:
+    stats = _paired_stats(kind, pairing, gate, lower_is_better=metric in LOWER_IS_BETTER)
+    finite = pairing.n > 0 and math.isfinite(stats.low) and math.isfinite(stats.high)
+    flipped_to_fail, flipped_to_pass = pairing.flips() if kind == "binary" else ([], [])
     return MetricDelta(
         metric=metric,
         kind=kind,
-        base=base.level,
-        head=head.level,
+        base=sides[0].level,
+        head=sides[1].level,
         delta=stats.delta,
-        low=stats.low if finite and pairing.n else None,
-        high=stats.high if finite and pairing.n else None,
-        p_worse=p_worse,
+        low=stats.low if finite else None,
+        high=stats.high if finite else None,
+        p_worse=stats.p_worse,
         n=pairing.n,
-        detectable_drop=None if skipped else _detectable(kind, pairing, ctx, metric),
         flipped_to_fail=flipped_to_fail,
         flipped_to_pass=flipped_to_pass,
-        skipped_reason=skipped,
+        skipped_reason=_skip_reason(pairing.n, finite, gate),
     )
 
 
@@ -242,90 +284,64 @@ def _skip_reason(n: int, finite: bool, gate: GateSpec) -> str | None:
     if n == 0:
         return "no unit is scored in both runs"
     if n < gate.min_shared_cases:
-        return f"only {n} shared units; the rule needs at least {gate.min_shared_cases}"
+        return f"only {n} shared units (need {gate.min_shared_cases})"
     if not finite:
         return "a single shared unit gives no interval"
     return None
 
 
-def _counts(pairing: _Pairing) -> tuple[int, int, int, int]:
-    pairs = list(zip(pairing.base, pairing.head, strict=True))
-    n11 = sum(b == 1.0 and h == 1.0 for b, h in pairs)
-    n10 = sum(b == 1.0 and h == 0.0 for b, h in pairs)
-    n01 = sum(b == 0.0 and h == 1.0 for b, h in pairs)
-    return n11, n10, n01, len(pairs) - n11 - n10 - n01
-
-
-def _paired_stats(kind: MetricKind, pairing: _Pairing, gate: GateSpec) -> Paired:
+def _paired_stats(
+    kind: MetricKind, pairing: aggregate.Pairing, gate: GateSpec, *, lower_is_better: bool
+) -> Paired:
+    """``stats.paired.paired_change``: raw ``delta``, ``p_worse`` from the worse tail."""
     if pairing.n == 0:
-        return Paired(delta=0.0, low=0.0, high=0.0, p_worse=0.5)
-    if kind == "binary":
-        return paired_binary(*_counts(pairing), draws=gate.draws, seed=gate.seed)
-    return paired_graded(pairing.diffs, level=LEVEL, seed=gate.seed)
-
-
-def _flips(kind: MetricKind, pairing: _Pairing) -> tuple[list[str], list[str]]:
-    """Case ids of binary units that went from pass to fail, and from fail to pass."""
-    if kind != "binary":
-        return [], []
-    to_fail: list[str] = []
-    to_pass: list[str] = []
-    for b, h, ids in zip(pairing.base, pairing.head, pairing.members, strict=True):
-        if b > h:
-            to_fail.extend(ids)
-        elif h > b:
-            to_pass.extend(ids)
-    return sorted(to_fail), sorted(to_pass)
-
-
-def _detectable(kind: MetricKind, pairing: _Pairing, ctx: _Context, metric: str) -> float | None:
-    """The detectable drop at the Holm-adjusted threshold; None when none exists.
-
-    It counts the metric's own gated tolerance (``max_drop``, or ``max_rise`` for cost
-    and latency; 0.0 when ungated), since a drop inside the tolerance never fails.
-    """
-    threshold = ctx.detect_threshold
-    limit = ctx.limits.get(metric, 0.0)
-    if pairing.n == 0 or not 0.5 <= threshold < 1.0:
-        return None
-    if kind == "graded":
-        return _graded_detectable(pairing.diffs, threshold, limit)
-    _, n10, n01, _ = _counts(pairing)
-    discordance = (n10 + n01) / pairing.n
-    if discordance >= 1.0 or limit >= 1.0:
-        return None
-    drop = detectable_drop(
-        pairing.n,
-        discordance,
-        power=DETECT_POWER,
-        seed=ctx.gate.seed,
-        p_threshold=threshold,
-        max_drop=limit,
+        return Paired(delta=0.0, low=0.0, high=0.0, p_worse=0.0)
+    return paired_change(
+        pairing.base,
+        pairing.head,
+        binary=kind == "binary",
+        lower_is_better=lower_is_better,
+        draws=gate.draws,
+        seed=gate.seed,
+        level=LEVEL,
     )
-    return drop if math.isfinite(drop) else None
 
 
-def _graded_detectable(diffs: list[float], threshold: float, limit: float) -> float | None:
-    """``stats.power.detectable_drop_graded`` on the suite's own spread of differences.
+# --------------------------------------------------------------------------
+# Detectable drop
+# --------------------------------------------------------------------------
 
-    That formula is linear in ``sd`` and ``max_drop`` together, and it takes a
-    tolerance below 1, so both are divided by a common scale first and the result is
-    multiplied back. That keeps it valid for latency in milliseconds.
+
+def _with_detectable(draft: _Draft, ctx: _Context, threshold: float) -> MetricDelta:
+    """The detectable drop at the Holm-adjusted threshold, tolerance included.
+
+    A skipped metric carries no interval and no detectable drop, so nothing in it can
+    read as a regression; its ``n`` still counts the shared units.
     """
-    n = len(diffs)
-    if n < 2:
-        return None
-    mean = math.fsum(diffs) / n
-    sd = math.sqrt(math.fsum((d - mean) ** 2 for d in diffs) / (n - 1))
-    scale = max(1.0, 2.0 * limit)
-    drop = detectable_drop_graded(
-        n,
-        sd / scale,
-        power=DETECT_POWER,
-        p_threshold=threshold,
-        max_drop=limit / scale,
-    )
-    return drop * scale if math.isfinite(drop) else None
+    d = draft.delta
+    if d.skipped_reason is not None:
+        return d.model_copy(update={"low": None, "high": None, "detectable_drop": None})
+    if not 0.5 <= threshold < 1.0:
+        return d
+    limit = ctx.limits.get(d.metric, 0.0)
+    if draft.kind == "graded":
+        # The gate's tolerance on a corrected change is ``limit / scale`` in raw units.
+        rule = {"power": DETECT_POWER, "p_threshold": threshold, "max_drop": limit / draft.scale}
+        raw = diffs_detectable_drop(draft.pairing.diffs, **rule)
+        drop = None if raw is None else raw * draft.scale
+    else:
+        # Smoothed, never 0: identical runs do not claim every drop is detectable.
+        discordance = (draft.pairing.discordant + 1) / (draft.pairing.n + 2)
+        drop = aggregate.binary_detectable_drop(
+            draft.pairing.n,
+            discordance,
+            threshold=threshold,
+            limit=limit,
+            scale=draft.scale,
+            seed=ctx.gate.seed,
+            power=DETECT_POWER,
+        )
+    return d.model_copy(update={"detectable_drop": drop})
 
 
 # --------------------------------------------------------------------------
@@ -344,48 +360,36 @@ def _usable_calibration(d: MetricDelta, head: RunResult, notes: list[str]) -> Ca
     if not current:
         notes.append(f"{d.metric}: calibration is for another rubric or judge; reported raw")
         return None
-    if cal.q0 + cal.q1 - 1 <= 0 or min(cal.n0, cal.n1) < 1:
+    if youden(cal) <= 0 or min(cal.n0, cal.n1) < 1:
         notes.append(f"{d.metric}: judge calibration cannot correct scores; reported raw")
         return None
     return cal
 
 
-def _adjusted_var(rate: float, n: int) -> float:
-    adj = (rate * n + _CAL_PSEUDO / 2) / (n + _CAL_PSEUDO)
-    return adj * (1 - adj) / (n + _CAL_PSEUDO)
-
-
 def _maybe_correct(
     d: MetricDelta, head: RunResult, units: tuple[int, int], notes: list[str]
-) -> MetricDelta:
-    """Bias-correct a calibrated judge metric with the head run's calibration.
+) -> tuple[MetricDelta, float]:
+    """Bias-correct a calibrated judge metric; returns it and the factor on the change.
 
-    Levels go through ``corrected`` with ``n`` equal to each side's unit count. The
-    change and its interval are scaled by ``1 / J`` (``J = q0 + q1 - 1``), then each
-    half-width is widened by the delta-method term for the uncertainty in ``J``:
-    ``z * |delta / J| * sd(J) / J``, with ``q0`` and ``q1`` shrunk by two pseudo-labels
-    as ``corrected`` does. ``p_worse`` is unchanged, since dividing by a positive ``J``
-    keeps the sign of every draw; the calibration uncertainty shows in the interval.
-    The corrected levels cover each run's own units, so ``head - base`` need not equal
-    the paired ``delta``.
+    Levels go through ``corrected`` with ``n`` equal to each side's unit count; the
+    change and its interval go through ``stats.correction.corrected_change`` (scaled by
+    ``1 / J`` and widened for the uncertainty in ``J``). ``p_worse`` is unchanged
+    (dividing by a positive ``J`` keeps every sign), so it does not include the
+    calibration uncertainty; ``gate.decide`` therefore also asks the corrected interval
+    to exclude zero before it fails one. The corrected levels cover each run's own
+    units, so ``head - base`` need not equal the paired ``delta``.
     """
     cal = _usable_calibration(d, head, notes)
     if cal is None:
-        return d
-    youden = cal.q0 + cal.q1 - 1
-    sd_youden = math.sqrt(_adjusted_var(cal.q0, cal.n0) + _adjusted_var(cal.q1, cal.n1))
-    z = NormalDist().inv_cdf(0.5 + LEVEL / 2)
-    change = d.delta / youden
-    extra = z * abs(change) * sd_youden / youden
+        return d, 1.0
+    change, low, high = corrected_change(d.delta, d.low, d.high, cal, LEVEL)
     base_units, head_units = units
     update: dict[str, object] = {
         "base": corrected(d.base, base_units, cal)[0] if base_units else d.base,
         "head": corrected(d.head, head_units, cal)[0],
         "delta": change,
-        "detectable_drop": None if d.detectable_drop is None else d.detectable_drop / youden,
+        "low": low,
+        "high": high,
         "corrected": True,
     }
-    if d.low is not None and d.high is not None:
-        update["low"] = max(-1.0, change - math.hypot((d.delta - d.low) / youden, extra))
-        update["high"] = min(1.0, change + math.hypot((d.high - d.delta) / youden, extra))
-    return d.model_copy(update=update)
+    return d.model_copy(update=update), judge_scale(cal)

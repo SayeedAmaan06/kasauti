@@ -25,7 +25,15 @@ from kasauti.judge.calibration import load_calibration
 from kasauti.judge.check import JudgeCheck
 from kasauti.judge.rubric import load_rubric
 from kasauti.loader import load_cases, load_invariance_cases
-from kasauti.models import Calibration, Case, CheckSpec, KasautiConfig, Split, SuiteConfig
+from kasauti.models import (
+    Calibration,
+    Case,
+    CheckSpec,
+    KasautiConfig,
+    Split,
+    SuiteConfig,
+    check_target_url,
+)
 from kasauti.packs.registry import load_packs
 from kasauti.protocols import Check, Pack
 
@@ -34,6 +42,8 @@ logger = logging.getLogger("kasauti.wiring")
 JUDGE = "judge"
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_KEY_ENV = "OPENAI_API_KEY"
+RUNNER_TOKEN_ENV = "GITHUB_TOKEN"  # noqa: S105 - a variable name, not a secret
+RUNNER_PREFIX = "ACTIONS_"
 
 
 def resolve(root: Path, value: str | Path) -> Path:
@@ -164,6 +174,36 @@ def _text_param(spec: CheckSpec, name: str, default: str | None = None) -> str:
     return value
 
 
+def check_key_env(name: str, what: str) -> None:
+    """Refuse the runner's own credentials as a model API key. Raises ``ValueError``."""
+    upper = name.upper()
+    if upper == RUNNER_TOKEN_ENV or upper.startswith(RUNNER_PREFIX):
+        raise ValueError(f"{what} may not be {RUNNER_TOKEN_ENV} or ACTIONS_*")
+
+
+def _key_env(spec: CheckSpec) -> str:
+    """The judge's key variable; the runner's own credentials are never a judge key."""
+    name = _text_param(spec, "api_key_env", DEFAULT_KEY_ENV)
+    check_key_env(name, "judge check api_key_env")
+    return name
+
+
+def _base_url(spec: CheckSpec) -> str:
+    """The judge's base URL, under the same rules as a target URL (https, no metadata hosts)."""
+    url = _text_param(spec, "base_url", DEFAULT_BASE_URL)
+    try:
+        check_target_url(url)
+    except ValueError as exc:
+        raise ValueError(f"judge check base_url: {exc}") from None
+    return url
+
+
+def missing_judge_keys(checks: list[Check]) -> list[str]:
+    """Key variables of built judge checks that are not set now, sorted, each once."""
+    names = {getattr(c, "api_key_env", None) for c in checks if isinstance(c, JudgeCheck)}
+    return sorted(n for n in names if isinstance(n, str) and not os.environ.get(n))
+
+
 def judge_class(root: Path, target_model: str | None, pool: ClientPool) -> type[JudgeCheck]:
     """A ``JudgeCheck`` subclass that ``build_check`` can build from the spec alone."""
 
@@ -172,23 +212,33 @@ def judge_class(root: Path, target_model: str | None, pool: ClientPool) -> type[
         optional_params = frozenset({"base_url", "api_key_env", "threshold", "calibration"})
 
         def __init__(self, spec: CheckSpec) -> None:
+            base_url, key_env = _base_url(spec), _key_env(spec)
             rubric = load_rubric(resolve(root, _text_param(spec, "rubric")))
-            base_url = _text_param(spec, "base_url", DEFAULT_BASE_URL)
-            key_env = _text_param(spec, "api_key_env", DEFAULT_KEY_ENV)
-            client = pool.get(base_url, key_env)
+            self.api_key_env = key_env
+            self.base_url = base_url
+            calibration: Calibration | None = None
+            if spec.params.get("calibration") is not None:
+                calibration = load_calibration(resolve(root, _text_param(spec, "calibration")))
             super().__init__(
                 spec,
-                client=client,
+                client=pool.get(base_url, key_env),
                 rubric=rubric,
                 model=_text_param(spec, "model"),
                 target_model=target_model,
+                calibration=calibration,
             )
-            path = spec.params.get("calibration")
-            self.calibration: Calibration | None = None
-            if path is not None:
-                self.calibration = load_calibration(resolve(root, _text_param(spec, "calibration")))
 
     return BoundJudge
+
+
+def judge_preflight_problems(checks: list[Check]) -> list[str]:
+    """Every judge check's ``preflight`` problems, each naming its metric."""
+    return [
+        f"judge check for metric {c.metric!r}: {problem}"
+        for c in checks
+        if isinstance(c, JudgeCheck)
+        for problem in c.preflight()
+    ]
 
 
 def build_checks(

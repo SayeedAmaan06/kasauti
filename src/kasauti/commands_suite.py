@@ -11,7 +11,7 @@ from typing import Annotated
 import typer
 
 from kasauti.audit.mutators import MUTATORS
-from kasauti.audit.report import AuditReport, render_audit
+from kasauti.audit.report import AuditReport, render_audit, render_audit_text
 from kasauti.audit.runner import audit as run_audit
 from kasauti.clients.openai_compat import OpenAICompatClient
 from kasauti.commands_base import guarded, warning_line
@@ -21,7 +21,15 @@ from kasauti.judge.check import parse_threshold
 from kasauti.judge.labels import load_labels
 from kasauti.judge.rubric import load_rubric
 from kasauti.loader import load_cases
-from kasauti.models import EXIT_FAIL, Calibration, Case, CaseOutput, SuiteConfig
+from kasauti.models import (
+    EXIT_FAIL,
+    Calibration,
+    Case,
+    CaseOutput,
+    RunResult,
+    SuiteConfig,
+    check_target_url,
+)
 from kasauti.perturb.generate import generate, write_cases
 from kasauti.pipeline import run_once
 from kasauti.protocols import Check, ModelClient, Mutator, Pack, Perturbation
@@ -30,6 +38,7 @@ from kasauti.wiring import (
     DEFAULT_KEY_ENV,
     ClientPool,
     build_checks,
+    check_key_env,
     config_root,
     find_suite,
     load_project,
@@ -49,6 +58,15 @@ judge_app = typer.Typer(help="Judge tools.", no_args_is_help=True, rich_markup_m
 def make_client(base_url: str, api_key: str) -> OpenAICompatClient:
     """The model client for model-backed commands; tests replace it."""
     return OpenAICompatClient(base_url, api_key)
+
+
+def check_model_endpoint(base_url: str, key_env: str) -> None:
+    """The judge check's rules for ``--base-url`` and ``--api-key-env``. Raises ``ValueError``."""
+    check_key_env(key_env, "--api-key-env")
+    try:
+        check_target_url(base_url)
+    except ValueError as exc:
+        raise ValueError(f"--base-url: {exc}") from None
 
 
 async def _close(client: ModelClient | None) -> None:
@@ -95,6 +113,7 @@ def _out_path(out: Path | None, suite: SuiteConfig, root: Path) -> Path:
 def _perturb_client(model: str | None, base_url: str, key_env: str) -> ModelClient | None:
     if model is None:
         return None
+    check_model_endpoint(base_url, key_env)
     key = os.environ.get(key_env)
     if not key:
         warning_line(f"{key_env} is not set: model-backed ops read the variant cache only")
@@ -184,6 +203,19 @@ async def _audit(
         await pool.aclose()
 
 
+def _fresh_run(
+    config: Path, suite: str, trials: int | None, cache_dir: Path | None, *, include_judge: bool
+) -> RunResult:
+    """A run for the audit; judge checks are built (and paid for) only when it uses them."""
+    return run_once(
+        config,
+        suite,
+        trials=trials,
+        cache_dir=None if cache_dir is None else cache_dir.absolute(),
+        include_judge=include_judge,
+    )
+
+
 @guarded
 def audit(
     *,
@@ -191,14 +223,25 @@ def audit(
     run: Annotated[Path | None, typer.Option("--run", help="Recorded run file.")] = None,
     seed: Annotated[int, typer.Option("--seed")] = 0,
     include_judge: Annotated[bool, typer.Option("--include-judge")] = False,
+    trials: Annotated[int | None, typer.Option("--trials", min=1, help="Trials per case.")] = None,
+    cache_dir: Annotated[
+        Path | None, typer.Option("--cache-dir", help="Output cache (default .kasauti/cache).")
+    ] = None,
+    fmt: Annotated[str, typer.Option("--format", help="text or md.")] = "text",
     config: ConfigOpt = DEFAULT_CONFIG,
 ) -> None:
     """Test the tests: do-nothing targets and planted faults. Exit 1 when the suite is broken."""
+    if fmt not in ("text", "md"):
+        raise CliError("--format must be text or md")
     loaded, packs = load_project(config)
     spec = find_suite(loaded, suite)
     root = config_root(config)
     cases = load_suite_cases(spec, root, "dev").cases
-    recorded = read_run(run) if run is not None else run_once(config, suite)
+    recorded = (
+        read_run(run)
+        if run is not None
+        else _fresh_run(config, suite, trials, cache_dir, include_judge=include_judge)
+    )
     own = {c.id for c in cases}
     outputs = [o for o in recorded.outputs if o.case_id in own]
     pool = ClientPool()
@@ -208,7 +251,7 @@ def audit(
             cases, outputs, checks, spec, seed=seed, mutators=_mutators(packs, spec.pack), pool=pool
         )
     )
-    typer.echo(render_audit(report), nl=False)
+    typer.echo(render_audit(report) if fmt == "md" else render_audit_text(report), nl=False)
     if report.broken:
         raise typer.Exit(EXIT_FAIL)
 
@@ -244,6 +287,7 @@ def judge_calibrate(
 ) -> None:
     """Measure the judge against human labels and write the calibration."""
     level = parse_threshold(threshold)
+    check_model_endpoint(base_url, api_key_env)
     key = os.environ.get(api_key_env)
     if not key:
         raise CliError(f"environment variable {api_key_env} is not set")

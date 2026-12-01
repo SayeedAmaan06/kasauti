@@ -3,6 +3,11 @@
 ``run_once`` makes one run of one suite. ``run_ci`` runs base and head, compares
 them, applies the gate and writes every report (``kasauti ci``); the base side runs
 in a child process so base and head never share imported target code.
+
+A run may take its rules from another config (``rules_config``): ``kasauti ci
+--replay`` judges a fork's head by the base config's cases, checks, rubrics,
+calibrations, invariance block, trials and gate, and takes from the head only the
+target spec and the files its fingerprint hashes, which key the cached outputs.
 """
 
 from __future__ import annotations
@@ -10,7 +15,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import shutil
+import sys
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -20,21 +27,26 @@ from kasauti.files import CliError
 from kasauti.manifest import build_manifest, cache_fingerprint, suite_fingerprint
 from kasauti.models import Case, CaseOutput, CaseScore, RunResult, Split, SuiteConfig, Verdict
 from kasauti.perturb.invariance import merge_invariance, score_invariance
-from kasauti.protocols import Check
-from kasauti.runner import run_suite
+from kasauti.protocols import Check, Pack, Target
+from kasauti.runner import CACHE_MISS, run_suite
 from kasauti.targets.factory import open_target
+from kasauti.targets.proc import resolve_executable
 from kasauti.wiring import (
     ClientPool,
     SuiteCases,
     build_checks,
     config_root,
     find_suite,
+    judge_preflight_problems,
     load_project,
     load_suite_cases,
+    missing_judge_keys,
     unchecked_safety,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Iterator
+
     from kasauti.ci import CiOptions
 
 logger = logging.getLogger("kasauti.pipeline")
@@ -49,7 +61,8 @@ def open_cache(root: Path, cache_dir: Path | None) -> Cache:
     except CacheDirError as exc:
         raise CliError(str(exc)) from None
     if os.environ.get(GITHUB_ACTIONS_ENV) == "true":
-        if shutil.which("git") is None:
+        # Resolved from PATH only: on Windows a plain lookup would run a checkout's git.bat.
+        if resolve_executable("git", Path.cwd(), os.environ) is None:
             # Without git the tracked-file check would answer "nothing tracked": fail closed.
             raise CliError("git is not installed, so the cache cannot be checked for tracked files")
         try:
@@ -68,6 +81,59 @@ def clusters_of(cases: list[Case]) -> dict[str, str]:
     return {c.id: c.cluster for c in cases if c.cluster is not None}
 
 
+@dataclass(frozen=True)
+class RunPlan:
+    """What one run uses: rules from one checkout, behaviour from another (or the same).
+
+    ``suite`` holds the rules side's cases, checks, invariance, trials and gate, with the
+    behaviour side's ``target``, ``fingerprint`` and ``fingerprint_env``.
+    """
+
+    suite: SuiteConfig
+    rules_root: Path
+    behaviour_root: Path
+    packs: dict[str, Pack]
+
+
+def plan_run(config_path: Path, suite_name: str, rules_config: Path | None = None) -> RunPlan:
+    config, packs = load_project(config_path)
+    suite = find_suite(config, suite_name)
+    root = config_root(config_path)
+    if rules_config is None:
+        return RunPlan(suite, root, root, packs)
+    rules_loaded, _ = load_project(rules_config)
+    rules = find_suite(rules_loaded, suite_name)
+    behaviour = {
+        "target": suite.target,
+        "fingerprint": suite.fingerprint,
+        "fingerprint_env": suite.fingerprint_env,
+    }
+    return RunPlan(rules.model_copy(update=behaviour), config_root(rules_config), root, packs)
+
+
+class _ReplayOnly:
+    """A target that is never called: a replay run reads the cache and nothing else.
+
+    Using it instead of the real target means a replayed ``python`` target's module
+    is never even imported.
+    """
+
+    async def call(self, case: Case, trial: int) -> CaseOutput:
+        return CaseOutput(case_id=case.id, trial=trial, error=CACHE_MISS)
+
+    async def aclose(self) -> None:
+        return None
+
+
+@asynccontextmanager
+async def _target_for(plan: RunPlan, replay: bool) -> AsyncIterator[Target]:
+    if replay:
+        yield _ReplayOnly()
+        return
+    async with open_target(plan.suite.target, plan.behaviour_root) as target:
+        yield target
+
+
 async def _score(
     suite: SuiteConfig, loaded: SuiteCases, outputs: list[CaseOutput], checks: list[Check]
 ) -> list[CaseScore]:
@@ -80,31 +146,51 @@ async def _score(
     return merge_invariance(scores, invariance)
 
 
-async def _run_async(
-    config_path: Path,
-    suite_name: str,
-    *,
-    split: Split,
-    replay: bool,
-    trials: int | None,
-    cache_dir: Path | None,
-) -> RunResult:
-    config, packs = load_project(config_path)
-    suite = find_suite(config, suite_name)
-    root = config_root(config_path)
-    loaded = load_suite_cases(suite, root, split)
+@dataclass(frozen=True)
+class RunOptions:
+    split: Split = "dev"
+    replay: bool = False
+    trials: int | None = None
+    cache_dir: Path | None = None
+    # An already opened cache (``kasauti ci`` opens it once for both sides).
+    cache: Cache | None = None
+    include_judge: bool = True
+
+
+def _checks_for(
+    plan: RunPlan, loaded: SuiteCases, pool: ClientPool, opts: RunOptions
+) -> list[Check]:
+    """Every check, refusing unchecked safety cases and unset judge keys before any call."""
+    suite = plan.suite
+    checks = build_checks(
+        suite, plan.rules_root, plan.packs, pool, include_judge=opts.include_judge
+    )
+    unchecked = unchecked_safety(loaded.cases, checks)
+    if unchecked:
+        raise CliError(
+            f"suite {suite.name!r}: no check applies to safety case(s) {', '.join(unchecked)}"
+        )
+    missing = missing_judge_keys(checks)
+    if missing:
+        raise CliError(
+            f"suite {suite.name!r}: the judge check needs environment variable(s) "
+            f"{', '.join(missing)}, which are not set"
+        )
+    problems = judge_preflight_problems(checks)
+    if problems:
+        raise CliError(f"suite {suite.name!r}: {'; '.join(problems)}")
+    return checks
+
+
+async def _run_plan(plan: RunPlan, opts: RunOptions) -> RunResult:
+    suite = plan.suite
+    loaded = load_suite_cases(suite, plan.rules_root, opts.split)
+    count = opts.trials if opts.trials is not None else suite.trials
     pool = ClientPool()
     try:
-        checks = build_checks(suite, root, packs, pool)
-        unchecked = unchecked_safety(loaded.cases, checks)
-        if unchecked:
-            raise CliError(
-                f"suite {suite.name!r}: no check applies to safety case(s) {', '.join(unchecked)}"
-            )
-        cache = open_cache(root, cache_dir)
-        fingerprint = suite_fingerprint(suite, root)
-        count = trials if trials is not None else suite.trials
-        async with open_target(suite.target, root) as target:
+        checks = _checks_for(plan, loaded, pool, opts)
+        cache = opts.cache or open_cache(plan.behaviour_root, opts.cache_dir)
+        async with _target_for(plan, opts.replay) as target:
             outputs = await run_suite(
                 suite,
                 loaded.all,
@@ -112,18 +198,61 @@ async def _run_async(
                 trials=count,
                 concurrency=suite.target.concurrency,
                 cache=cache,
-                replay=replay,
-                fingerprint=cache_fingerprint(suite, root),
+                replay=opts.replay,
+                fingerprint=cache_fingerprint(suite, plan.behaviour_root),
             )
         scores = await _score(suite, loaded, outputs, checks)
     finally:
         await pool.aclose()
     manifest = build_manifest(
-        suite, split, loaded.all, checks, target_fingerprint=fingerprint, trials=count, root=root
+        suite,
+        opts.split,
+        loaded.all,
+        checks,
+        target_fingerprint=suite_fingerprint(suite, plan.behaviour_root),
+        trials=count,
+        root=plan.behaviour_root,
     )
     return RunResult(
         manifest=manifest, outputs=outputs, scores=scores, clusters=clusters_of(loaded.all)
     )
+
+
+def _is_head_path(entry: str, head_root: Path) -> bool:
+    if entry == "":
+        return True
+    try:
+        path = Path(entry).resolve()
+    except (OSError, ValueError):
+        return False
+    cwd = Path.cwd().resolve()
+    return path == cwd or path.is_relative_to(head_root.resolve())
+
+
+@contextmanager
+def _without_head_imports(plan: RunPlan) -> Iterator[None]:
+    """On a run judged by another checkout's rules, head's directories leave ``sys.path``.
+
+    Base's ``custom`` checks then cannot import a module of the same name from the
+    head checkout (a fork) by accident or design; such an import fails closed.
+    """
+    if plan.rules_root == plan.behaviour_root:
+        yield
+        return
+    saved = list(sys.path)
+    sys.path[:] = [e for e in saved if not _is_head_path(e, plan.behaviour_root)]
+    try:
+        yield
+    finally:
+        sys.path[:] = saved
+
+
+def run_plan(plan: RunPlan, opts: RunOptions) -> RunResult:
+    """Run a planned suite. Raises ``CliError`` (exit 2) as :func:`run_once` does."""
+    if opts.trials is not None and opts.trials < 1:
+        raise CliError("--trials must be at least 1")
+    with _without_head_imports(plan):
+        return asyncio.run(_run_plan(plan, opts))
 
 
 def run_once(
@@ -134,19 +263,22 @@ def run_once(
     replay: bool = False,
     trials: int | None = None,
     cache_dir: Path | None = None,
+    include_judge: bool = True,
 ) -> RunResult:
     """One run of one suite. ``replay`` makes no target calls: cache misses are errors.
 
-    Raises ``CliError`` (exit 2) for a safety case no check applies to, and for a
-    cache refused under GitHub Actions; config and case errors propagate as raised.
+    Raises ``CliError`` (exit 2) for a safety case no check applies to, for a judge
+    key that is not set, and for a cache refused under GitHub Actions; config and
+    case errors propagate as raised.
     """
-    if trials is not None and trials < 1:
-        raise CliError("--trials must be at least 1")
-    return asyncio.run(
-        _run_async(
-            config_path, suite_name, split=split, replay=replay, trials=trials, cache_dir=cache_dir
-        )
+    opts = RunOptions(
+        split=split,
+        replay=replay,
+        trials=trials,
+        cache_dir=cache_dir,
+        include_judge=include_judge,
     )
+    return run_plan(plan_run(config_path, suite_name), opts)
 
 
 def run_ci(
