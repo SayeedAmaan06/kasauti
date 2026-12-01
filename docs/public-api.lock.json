@@ -1680,6 +1680,10 @@
             "required": false,
             "type": "float"
           },
+          "errored_in_head_only": {
+            "required": false,
+            "type": "list[str]"
+          },
           "notes": {
             "required": false,
             "type": "list[str]"

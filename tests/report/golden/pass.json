@@ -40,6 +40,7 @@
       }
     ],
     "error_rate": 0.0,
+    "errored_in_head_only": [],
     "notes": [],
     "removed": [],
     "safety_failures": [],
