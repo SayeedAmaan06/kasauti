@@ -2,6 +2,7 @@ name: kasauti-gate
 
 # A reusable workflow: any repository calls it in about ten lines (see docs/ci.md).
 # Pull requests run the gate on base and head; pushes to main run the holdout split.
+# Any other event fails the unsupported-event job: two skipped jobs must never read as green.
 on:
   workflow_call:
     inputs:
@@ -467,9 +468,21 @@ jobs:
             trials=(--trials "$KASAUTI_TRIALS")
           fi
           # The holdout run file stays on the runner: only the gap table below is published.
-          kasauti run --config "$KASAUTI_CONFIG" --suite "$KASAUTI_SUITE" --split holdout ${trials[@]+"${trials[@]}"} --out "$RUNNER_TEMP/kasauti-holdout.json"
+          err="$RUNNER_TEMP/kasauti-holdout.err"
+          status=0
+          kasauti run --config "$KASAUTI_CONFIG" --suite "$KASAUTI_SUITE" --split holdout ${trials[@]+"${trials[@]}"} --out "$RUNNER_TEMP/kasauti-holdout.json" 2> "$err" || status=$?
+          cat "$err" >&2
+          # A suite with no holdout cases is information, not a failure (docs/ci.md).
+          if [ "$status" -eq 2 ] && grep -qF "no cases ran: this suite has no holdout cases" "$err"; then
+            echo "::notice title=kasauti::this suite has no holdout cases, so there is no holdout run and no gap to report"
+            echo "ran=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "$status" -eq 0 ] || exit "$status"
+          echo "ran=true" >> "$GITHUB_OUTPUT"
       - name: Report the dev to holdout gap
         id: gap
+        if: steps.holdout.outputs.ran == 'true'
         working-directory: repo/${{ inputs.working-directory }}
         env:
           KASAUTI_DEV_RUN: .kasauti/out/dev.json
@@ -541,3 +554,22 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
+
+  unsupported-event:
+    name: kasauti (unsupported event)
+    # Exactly the events neither job above runs on, so a caller never gets a green run
+    # in which nothing was gated.
+    if: github.event_name != 'pull_request' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Refuse an event this workflow does not gate
+        env:
+          KASAUTI_EVENT: ${{ github.event_name }}
+          KASAUTI_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          echo "::error title=kasauti::the kasauti gate workflow does not run on the '$KASAUTI_EVENT' event (ref $KASAUTI_REF); it gates pull_request events and pushes to refs/heads/main only (see docs/ci.md)"
+          exit 1

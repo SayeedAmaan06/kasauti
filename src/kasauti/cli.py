@@ -40,6 +40,9 @@ CacheOpt = Annotated[
     Path | None, typer.Option("--cache-dir", help="Output cache (default .kasauti/cache).")
 ]
 DEFAULT_CONFIG = Path("kasauti.yaml")
+# `kasauti run --split holdout` on a suite with no holdout cases. The holdout job in
+# gate.yml matches this text and reports it as information, not a failure.
+NO_HOLDOUT_CASES = "no cases ran: this suite has no holdout cases"
 
 
 @app.callback()
@@ -69,13 +72,20 @@ def run(
     cache_dir: CacheOpt = None,
     config: ConfigOpt = DEFAULT_CONFIG,
 ) -> None:
-    """Run one suite and write a run file. Exit 2 when too many outputs errored."""
+    """Run one suite and write a run file. Exit 2 when no case ran or too many errored."""
     if split not in ("dev", "holdout"):
         raise CliError("--split must be dev or holdout")
     chosen: Split = "dev" if split == "dev" else "holdout"
     result = run_once(
         config, suite, split=chosen, replay=replay, trials=trials, cache_dir=_cache_dir(cache_dir)
     )
+    if not result.outputs:
+        # Nothing ran, so nothing was checked: never a green run.
+        raise CliError(
+            NO_HOLDOUT_CASES
+            if chosen == "holdout"
+            else f"no cases ran: suite {suite!r} has no {chosen} cases"
+        )
     write_model(out, result)
     errored = sum(o.error is not None for o in result.outputs)
     typer.echo(

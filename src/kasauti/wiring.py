@@ -20,11 +20,11 @@ from kasauti.checks.registry import CHECKS, build_check
 from kasauti.checks.scoring import applicable_checks
 from kasauti.clients.errors import ModelClientError
 from kasauti.clients.openai_compat import OpenAICompatClient
-from kasauti.config import load_config
+from kasauti.config import ConfigError, load_config
 from kasauti.judge.calibration import load_calibration
 from kasauti.judge.check import JudgeCheck
 from kasauti.judge.rubric import load_rubric
-from kasauti.loader import load_cases, load_invariance_cases
+from kasauti.loader import load_cases, load_invariance_cases, unmatched_globs
 from kasauti.models import (
     Calibration,
     Case,
@@ -85,6 +85,21 @@ def find_suite(config: KasautiConfig, name: str) -> SuiteConfig:
     raise ValueError(f"no suite named {name!r}; known suites: {known}")
 
 
+def require_matching_globs(suite: SuiteConfig, root: Path) -> None:
+    """Raise ``ConfigError`` naming every ``fingerprint`` glob that matches no file.
+
+    Such a glob hashes nothing, so two different targets would share one fingerprint:
+    the "no behaviour files changed" shortcut and the cache would both trust it.
+    """
+    missing = unmatched_globs(suite.fingerprint, root)
+    if missing:
+        names = ", ".join(repr(m) for m in missing)
+        raise ConfigError(
+            f"suite {suite.name!r}: fingerprint glob(s) {names} match no file under {root}; "
+            "fix or remove them (kasauti validate lists them)"
+        )
+
+
 @dataclass(frozen=True)
 class SuiteCases:
     """The suite's own cases for one split, and the invariance cases derived from them."""
@@ -98,11 +113,34 @@ class SuiteCases:
 
 
 def load_suite_cases(suite: SuiteConfig, root: Path, split: Split | None) -> SuiteCases:
-    cases = load_cases(resolve(root, suite.cases), split)
+    every = load_cases(resolve(root, suite.cases), None)
+    cases = [c for c in every if split is None or c.split == split]
     derived: list[Case] = []
     if suite.invariance is not None:
-        derived = load_invariance_cases(resolve(root, suite.invariance.cases), cases)
+        path = resolve(root, suite.invariance.cases)
+        derived = load_invariance_cases(path, cases)
+        _check_variant_sources(suite, path, {c.id for c in every})
     return SuiteCases(cases=cases, derived=derived)
+
+
+def _check_variant_sources(suite: SuiteConfig, path: Path, case_ids: set[str]) -> None:
+    """Count invariance cases whose source is in no split of the cases file.
+
+    Variants of the other split are left out by design; variants of a source that no
+    longer exists (renamed or deleted) are dropped, and a note says how many. When every
+    variant is dropped the invariance block tests nothing: a ``ConfigError``.
+    """
+    variants = load_cases(path, None)
+    dangling = sum(1 for v in variants if v.derived_from not in case_ids)
+    if not dangling:
+        return
+    where = f"suite {suite.name!r}: {dangling} of {len(variants)} invariance case(s) in {path.name}"
+    if dangling == len(variants):
+        raise ConfigError(
+            f"{where} derive from cases that are not in {suite.cases}; the invariance block "
+            "tests nothing (re-run kasauti perturb)"
+        )
+    logger.warning("%s derive from cases that are not in %s and were dropped", where, suite.cases)
 
 
 def unchecked_safety(cases: list[Case], checks: list[Check]) -> list[str]:

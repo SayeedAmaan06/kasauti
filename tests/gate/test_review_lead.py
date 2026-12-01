@@ -93,10 +93,8 @@ def test_every_gated_metric_skipped_says_so_first_and_once() -> None:
     skips = [n for n in cmp.notes if "skipped" in n]
     assert len(skips) == 1
     verdict = decide(cmp, gate)
-    assert verdict.status == "pass"
-    assert verdict.reasons[0] == (
-        "comparison skipped: only 19 shared units (need 20); floors and safety still apply"
-    )
+    assert verdict.status == "warn"
+    assert verdict.reasons[0] == "comparison skipped: only 19 shared units (need 20)"
     assert not any("within its limits" in r for r in verdict.reasons)
     assert sum("19 shared units" in r for r in verdict.reasons) == 1
 

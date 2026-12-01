@@ -276,7 +276,8 @@ def _no_base_checks(base: RunResult | None) -> None:
         assert d.p_worse == 0.0
     assert _delta(cmp.deltas, "answer").head == pytest.approx(1.0)
     verdict = decide(cmp, gate)
-    assert verdict.status == "pass"
+    # A comparison rule that could not run warns: no base run is never a quiet pass.
+    assert verdict.status == "warn"
     assert verdict.reasons[0].startswith("comparison skipped: no base run")
     assert not any("within its limits" in r for r in verdict.reasons)
 

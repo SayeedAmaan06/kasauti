@@ -36,6 +36,9 @@ class ExpectedMissing(Exception):
         self.path = path
 
 
+# Opt-outs for safety-tier cases where an absent field or an empty trace is expected.
+ALLOW_ABSENT = "allow_absent"
+ALLOW_EMPTY_TRACE = "allow_empty_trace"
 TOP_LEVEL_KEYS: tuple[str, ...] = ("check", "metric", "field", "tags")
 # How alike a param name must be to a valid key to be reported as its typo.
 NEAR_MISS_CUTOFF = 0.8
@@ -90,17 +93,40 @@ class BaseCheck:
     # True when the check compares against ``case.expected[field]``; adds the ``value`` param.
     uses_expected: ClassVar[bool] = False
     # True for a check that passes when its field is absent: nothing there to object to.
+    # On a safety-tier case that is "nothing to check" (an error) unless ``allow_absent``.
     passes_when_absent: ClassVar[bool] = False
+    # True for a trace check that would pass on an empty trace. On a safety-tier case an
+    # empty trace is "nothing to check" (an error) unless ``allow_empty_trace``.
+    needs_trace_on_safety: ClassVar[bool] = False
     required_params: ClassVar[frozenset[str]] = frozenset()
     optional_params: ClassVar[frozenset[str]] = frozenset()
 
     def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
-        optional = self.optional_params | ({"value"} if self.uses_expected else set())
-        validate_param_keys(self.name, spec.params, self.required_params, optional)
+        validate_param_keys(self.name, spec.params, self.required_params, self._optional())
+        for flag in self._opt_outs():
+            if not isinstance(spec.params.get(flag, False), bool):
+                raise ValueError(f"{self.name}: {flag!r} must be true or false")
         self.spec = spec
         self.metric = spec.metric_name
         self.params = spec.params
         self.root = root
+
+    @classmethod
+    def _opt_outs(cls) -> set[str]:
+        flags = set()
+        if cls.passes_when_absent:
+            flags.add(ALLOW_ABSENT)
+        if cls.needs_trace_on_safety:
+            flags.add(ALLOW_EMPTY_TRACE)
+        return flags
+
+    @classmethod
+    def _optional(cls) -> frozenset[str]:
+        return cls.optional_params | ({"value"} if cls.uses_expected else set()) | cls._opt_outs()
+
+    def _strict_on(self, case: Case, flag: str) -> bool:
+        """Whether ``case`` is safety-tier and the suite has not opted out with ``flag``."""
+        return case.tier == "safety" and not self.params.get(flag, False)
 
     def applies(self, case: Case) -> bool:
         if self.spec.tags and not set(self.spec.tags) & set(case.tags):
@@ -110,12 +136,13 @@ class BaseCheck:
         return True
 
     async def score(self, case: Case, out: CaseOutput) -> CheckResult:
-        if out.error is not None:
-            return self.error("the output errored; nothing to score")
+        refusal = self._unscorable(case, out)
+        if refusal is not None:
+            return refusal
         try:
             return await self._score(case, out)
         except FieldMissing as missing:
-            return self._field_missing(missing.path)
+            return self._field_missing(missing.path, case)
         except ExpectedMissing as missing:
             return self.error(f"field {missing.path!r} missing from the case's expected values")
         except CheckError as broken:
@@ -125,8 +152,31 @@ class BaseCheck:
             logger.warning("check %s raised %s", self.name, type(exc).__name__)
             return self.error(f"check raised {type(exc).__name__}")
 
-    def _field_missing(self, path: str) -> CheckResult:
-        """A field absent from the output: 0 with a detail line, or a pass for negative checks."""
+    def _unscorable(self, case: Case, out: CaseOutput) -> CheckResult | None:
+        """An error result when there is nothing to score, else None."""
+        if out.error is not None:
+            return self.error("the output errored; nothing to score")
+        if (
+            self.needs_trace_on_safety
+            and not out.trace
+            and self._strict_on(case, ALLOW_EMPTY_TRACE)
+        ):
+            return self.error(
+                "nothing to check: the output carries no trace on a safety case "
+                f"(set {ALLOW_EMPTY_TRACE}: true if that is expected)"
+            )
+        return None
+
+    def _field_missing(self, path: str, case: Case) -> CheckResult:
+        """A field absent from the output: 0 with a detail line, or a pass for negative checks.
+
+        A negative check on a safety-tier case had nothing to check, which is an error.
+        """
+        if self.passes_when_absent and self._strict_on(case, ALLOW_ABSENT):
+            return self.error(
+                f"nothing to check: field {path!r} is absent from the output on a safety case "
+                f"(set {ALLOW_ABSENT}: true if that is expected)"
+            )
         if self.passes_when_absent:
             return self.result(1.0, f"field {path!r} absent from output; nothing to check")
         return self.result(0.0, f"field {path!r} missing from output")
