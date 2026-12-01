@@ -19,12 +19,19 @@ from typing import Any
 
 from pydantic import Field, JsonValue, ValidationError
 
-from kasauti.judge.files import invalid_fields, read_text
+from kasauti.judge.files import (
+    DuplicateKeyError,
+    duplicate_key_text,
+    invalid_fields,
+    read_text,
+    unique_pairs,
+)
 from kasauti.models import Model
 
 _YES = frozenset({"yes", "y", "true", "t", "1"})
 _NO = frozenset({"no", "n", "false", "f", "0"})
 _REQUIRED_COLUMNS = ("id", "output", "human")
+_KNOWN_COLUMNS = (*_REQUIRED_COLUMNS, "input")
 _JSONL_SUFFIXES = frozenset({".jsonl", ".ndjson"})
 
 
@@ -80,6 +87,11 @@ def _csv_labels(text: str) -> list[Label]:
         problem = f"line {max(reader.line_num, 1)}: malformed CSV"
     if problem:
         raise ValueError(problem)
+    repeated = next((c for i, c in enumerate(fieldnames) if c in fieldnames[:i]), None)
+    if repeated is not None:
+        # DictReader would keep the last cell of a repeated column silently.
+        why = duplicate_key_text(repeated, _KNOWN_COLUMNS, what="column")
+        raise ValueError(f"line {max(reader.line_num, 1)}: {why}")
     missing = [c for c in _REQUIRED_COLUMNS if c not in fieldnames]
     if missing:
         raise ValueError(f"missing column(s): {', '.join(missing)}")
@@ -96,16 +108,17 @@ def _csv_labels(text: str) -> list[Label]:
 def _json_label(raw: str, line: int) -> Label:
     """One JSON Lines row as a ``Label``; ``human`` must be a JSON boolean."""
     data: Any = None
-    decoded = True
+    problem = ""
     try:
-        data = json.loads(raw)
+        data = json.loads(raw, object_pairs_hook=unique_pairs)
+    except DuplicateKeyError as exc:
+        problem = f"line {line}: {duplicate_key_text(exc.key, Label.model_fields)}"
     except (ValueError, RecursionError):
-        decoded = False
-    if not decoded:
-        raise ValueError(f"line {line}: not JSON")
+        problem = f"line {line}: not JSON"
+    if problem:
+        raise ValueError(problem)
     if not isinstance(data, dict):
         raise ValueError(f"line {line}: expected an object")
-    problem = ""
     try:
         return Label.model_validate(data, strict=True)
     except ValidationError as exc:  # its text would echo values: keep field names only

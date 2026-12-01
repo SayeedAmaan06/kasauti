@@ -21,8 +21,9 @@ from typing import Any
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
+from kasauti.config import duplicate_keys
 from kasauti.judge import prompt
-from kasauti.judge.files import read_text
+from kasauti.judge.files import duplicate_key_text, read_text
 from kasauti.models import Model
 from kasauti.util import canonical_json, sha256_hex
 
@@ -62,10 +63,15 @@ def load_rubric(path: Path | str) -> Rubric:
     """Read and validate a rubric file. Errors name the file."""
     path = Path(path)
     text = read_text(path, RubricFileError)
+    repeated: list[tuple[str, int, int]] = []
     try:
-        data = yaml.safe_load(text)
+        node = yaml.compose(text, Loader=yaml.SafeLoader)
+        repeated = duplicate_keys(node) if node is not None else []
+        data = _BAD_YAML if repeated else yaml.safe_load(text)
     except yaml.YAMLError:
         data = _BAD_YAML
+    if repeated:
+        raise ValueError(_repeated_message(path, repeated))
     if data is _BAD_YAML:
         raise ValueError(f"{path.name}: invalid YAML")
     if not isinstance(data, dict):
@@ -77,6 +83,15 @@ def load_rubric(path: Path | str) -> Rubric:
 
 
 _BAD_YAML = object()
+_KNOWN_KEYS = frozenset(Rubric.model_fields) | frozenset(Criterion.model_fields)
+
+
+def _repeated_message(path: Path, repeated: list[tuple[str, int, int]]) -> str:
+    """One line per repeated key, naming both lines; YAML would keep the last silently."""
+    return "\n".join(
+        f"{path.name}:{again}: {duplicate_key_text(key, _KNOWN_KEYS)} (first at line {first})"
+        for key, first, again in repeated
+    )
 
 
 def _summarise(exc: ValidationError) -> str:
