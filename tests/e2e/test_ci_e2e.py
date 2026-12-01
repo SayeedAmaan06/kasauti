@@ -59,8 +59,9 @@ def test_toy_against_itself_passes(
 
 
 def test_leaking_head_fails_with_a_safety_reason(
-    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch
+    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch, prefill_base: Callable[[Toy], None]
 ) -> None:
+    prefill_base(toy)
     toy.use("leak")
 
     result = _ci(toy, base_toy.root, monkeypatch)
@@ -68,11 +69,18 @@ def test_leaking_head_fails_with_a_safety_reason(
     assert result.exit_code == EXIT_FAIL
     assert "safety: s001: must_not_claim (trial 0)" in result.stdout
     assert_no_leak(result)
+    # The prefilled cache answered every base case: the base target was never called.
+    assert base_toy.calls() == 0
+    assert toy.calls() == TOY_CASES
 
 
 def test_missing_target_binary_is_an_error(
-    command_toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch
+    command_toy: Toy,
+    base_toy: Toy,
+    monkeypatch: pytest.MonkeyPatch,
+    prefill_base: Callable[[Toy], None],
 ) -> None:
+    prefill_base(command_toy)
     toy = command_toy
     toy.edit(target={"type": "command", "run": "kasauti-no-such-binary-xyz", "timeout_s": 60})
 
@@ -200,8 +208,10 @@ def test_invariance_metric_is_gated_end_to_end(
 
 
 def test_a_comment_failure_does_not_change_the_exit_code(
-    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch
+    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch, prefill_base: Callable[[Toy], None]
 ) -> None:
+    prefill_base(toy)
+
     async def broken(*_args: object, **_kwargs: object) -> None:
         raise GitHubError("GitHub returned HTTP 500")
 
@@ -267,8 +277,9 @@ def test_job_summary_gets_the_report(
 
 
 def test_cmp_json_round_trips_through_gate_and_report(
-    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch
+    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch, prefill_base: Callable[[Toy], None]
 ) -> None:
+    prefill_base(toy)
     toy.use("regress")
     ci = _ci(toy, base_toy.root, monkeypatch)
     out = toy.root / ".kasauti" / "out"
@@ -286,8 +297,9 @@ def test_cmp_json_round_trips_through_gate_and_report(
 
 
 def test_show_inputs_adds_case_details(
-    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch
+    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch, prefill_base: Callable[[Toy], None]
 ) -> None:
+    prefill_base(toy)
     toy.use("regress")
 
     result = _ci(toy, base_toy.root, monkeypatch, "--show-inputs")
@@ -317,8 +329,9 @@ def test_a_regression_is_seen_without_fingerprint_globs(
 
 
 def test_a_replay_run_is_judged_by_the_base_gate(
-    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch
+    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch, prefill_base: Callable[[Toy], None]
 ) -> None:
+    prefill_base(toy)
     loose = {"metrics": {"answer": {"min": 0.5, "max_drop": 0.5}}}
     toy.edit(gate=loose, target=toy.target("regress"))
     filled = _ci(toy, base_toy.root, monkeypatch)
@@ -386,8 +399,10 @@ def _filled_then_replayed(
 
 
 def test_a_replay_head_that_drops_its_failing_cases_gets_the_base_verdict(
-    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch
+    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch, prefill_base: Callable[[Toy], None]
 ) -> None:
+    prefill_base(toy)
+
     def drop_failing() -> None:
         failing = _failing_cases(toy)
         assert failing
@@ -410,8 +425,10 @@ def test_a_replay_head_that_drops_its_failing_cases_gets_the_base_verdict(
 
 
 def test_a_replay_head_that_loosens_a_check_gets_the_base_verdict(
-    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch
+    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch, prefill_base: Callable[[Toy], None]
 ) -> None:
+    prefill_base(toy)
+
     def loosen() -> None:
         suite = toy.suite()
         suite["checks"][0] = {"check": "must_not_claim", "patterns": ["zzz"], "metric": "answer"}
@@ -428,8 +445,9 @@ def test_a_replay_head_that_loosens_a_check_gets_the_base_verdict(
 
 
 def test_a_replay_head_that_lowers_trials_runs_the_base_trials(
-    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch
+    toy: Toy, base_toy: Toy, monkeypatch: pytest.MonkeyPatch, prefill_base: Callable[[Toy], None]
 ) -> None:
+    prefill_base(toy)
     base_toy.edit(trials=2)
     toy.edit(trials=2)
 

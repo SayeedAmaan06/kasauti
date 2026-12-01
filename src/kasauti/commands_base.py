@@ -22,7 +22,7 @@ from kasauti.cache import CacheDirError, CacheTrackingError
 from kasauti.clients.errors import ModelClientError
 from kasauti.config import ConfigError
 from kasauti.files import CliError
-from kasauti.judge.calibration import CalibrationError
+from kasauti.judge.errors import CalibrationError
 from kasauti.loader import CaseFileError, UnsafeGlobError
 from kasauti.models import EXIT_ERROR, UnsupportedSchemaVersion
 from kasauti.packs.registry import PackNotFound

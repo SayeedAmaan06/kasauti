@@ -15,17 +15,20 @@ import os
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kasauti import __version__
-from kasauti.judge.check import JudgeCheck
+from kasauti.judge.lookup import judge_checks
 from kasauti.judge.rubric import load_rubric, rubric_hash
 from kasauti.loader import cases_hash, fingerprint
 from kasauti.models import Calibration, Case, RunManifest, Split, SuiteConfig
 from kasauti.protocols import Check
-from kasauti.targets.proc import resolve_executable
+from kasauti.targets.which import resolve_executable
 from kasauti.util import canonical_json, sha256_hex
 from kasauti.worktree import worktree_state
+
+if TYPE_CHECKING:
+    from kasauti.judge.check import JudgeCheck
 
 logger = logging.getLogger("kasauti.manifest")
 
@@ -85,7 +88,7 @@ def git_sha(cwd: Path) -> str:
 
 
 def _judges(checks: list[Check]) -> list[JudgeCheck]:
-    return [c for c in checks if isinstance(c, JudgeCheck)]
+    return judge_checks(checks)
 
 
 def calibration_matches(cal: Calibration, judge: JudgeCheck) -> bool:

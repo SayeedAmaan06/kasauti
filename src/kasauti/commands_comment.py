@@ -9,19 +9,19 @@ set the job's verdict and wrote the job summary, so this command never writes it
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
-import httpx
 import typer
 
 from kasauti.commands_base import guarded, warning_line
-from kasauti.github import DEFAULT_AUTHOR, GitHubError, upsert_comment
 from kasauti.models import Verdict
 from kasauti.report.markdown import marker_for
+
+if TYPE_CHECKING:
+    import httpx
 
 logger = logging.getLogger("kasauti.commands_comment")
 
@@ -35,11 +35,39 @@ COMMENT_TOTAL_TIMEOUT_S = 300.0
 NOT_POSTED = "comment not posted"
 
 
+async def upsert_comment(  # noqa: PLR0917 - mirrors kasauti.github.upsert_comment
+    repo: str,
+    pr: int,
+    body: str,
+    marker: str,
+    token: str,
+    http: httpx.AsyncClient,
+    *,
+    author: str,
+    summary_fallback: bool,
+) -> None:
+    """``kasauti.github.upsert_comment``, imported on first use.
+
+    Every command imports this module, and the comment client brings asyncio with it,
+    so it is loaded only when a comment is posted. Tests replace this function.
+    """
+    from kasauti.github import upsert_comment as upsert  # noqa: PLC0415
+
+    await upsert(
+        repo, pr, body, marker, token, http, author=author, summary_fallback=summary_fallback
+    )
+
+
 async def _post(
     repo: str, pr: int, body: str, *, marker: str, token: str, author: str | None
 ) -> None:
     # The job summary is the gate step's to write (``kasauti ci`` writes it before any
-    # comment), so a 403 here never writes it a second time.
+    # comment), so a 403 here never writes it a second time. httpx is imported here so
+    # the other commands, which import this module, do not load it.
+    import httpx  # noqa: PLC0415
+
+    from kasauti.github import DEFAULT_AUTHOR  # noqa: PLC0415
+
     async with httpx.AsyncClient(trust_env=False, timeout=COMMENT_TIMEOUT_S) as http:
         await upsert_comment(
             repo,
@@ -62,6 +90,11 @@ def post_comment(
         given = ((REPO_ENV, repo), (TOKEN_ENV, token), ("--pr", pr))
         missing = [name for name, value in given if not value]
         return [f"{NOT_POSTED}: {', '.join(missing)} not set"]
+    # Kept off the start-up path of the other commands, which all import this module.
+    import asyncio  # noqa: PLC0415
+
+    from kasauti.github import GitHubError  # noqa: PLC0415
+
     try:
         posting = _post(repo, pr, body, marker=marker_for(suite), token=token, author=author)
         asyncio.run(asyncio.wait_for(posting, COMMENT_TOTAL_TIMEOUT_S))

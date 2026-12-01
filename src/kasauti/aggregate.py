@@ -13,11 +13,12 @@ import math
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
-from typing import NamedTuple
 
+from kasauti import run_index
 from kasauti.models import COST_METRIC, LATENCY_METRIC, CaseScore, MetricDelta, RunResult
+from kasauti.run_index import RunIndex, errored_outputs
+from kasauti.run_index import mean as _mean
 from kasauti.stats.power import detectable_drop
-from kasauti.stats.reliability import outcome_consistency, pass_k
 
 # Metrics derived from every output rather than scored by a check.
 DERIVED_METRICS: tuple[str, ...] = (COST_METRIC, LATENCY_METRIC)
@@ -27,52 +28,9 @@ MAX_LISTED = 10
 REMOVED_SAFETY_NOTE = "safety case(s) removed or demoted in head"
 
 
-class _Result(NamedTuple):
-    case_id: str
-    trial: int
-    metric: str
-    score: float
-    passed: bool
-
-
-def _mean(values: list[float]) -> float:
-    return math.fsum(values) / len(values)
-
-
-def errored_outputs(run: RunResult) -> frozenset[tuple[str, int]]:
-    """``(case id, trial)`` of every output that carries an error."""
-    return frozenset((o.case_id, o.trial) for o in run.outputs if o.error is not None)
-
-
 def case_ids(run: RunResult) -> frozenset[str]:
     """Every case id the run mentions, in its outputs or its scores."""
     return frozenset(o.case_id for o in run.outputs) | frozenset(s.case_id for s in run.scores)
-
-
-def _usable(
-    scores: Iterable[CaseScore], errored: Collection[tuple[str, int]] = frozenset()
-) -> list[_Result]:
-    """Every usable quality result: not errored, from a case-trial not in ``errored``."""
-    return [
-        _Result(s.case_id, s.trial, r.metric, r.score, r.passed)
-        for s in scores
-        if s.tier == "quality" and (s.case_id, s.trial) not in errored
-        for r in s.results
-        if r.error is None
-    ]
-
-
-def _quality_results(run: RunResult) -> list[_Result]:
-    """Every usable quality result: not errored, from a non-errored output."""
-    return _usable(run.scores, errored_outputs(run))
-
-
-def _case_means(results: Iterable[_Result], metric: str, judge: bool) -> dict[str, float]:
-    values: dict[str, list[float]] = defaultdict(list)
-    for r in results:
-        if r.metric == metric:
-            values[r.case_id].append(float(r.passed) if judge else r.score)
-    return {case_id: _mean(v) for case_id, v in values.items()}
 
 
 def quality_levels(
@@ -86,25 +44,32 @@ def quality_levels(
     The same rules as ``metric_case_values`` and ``to_units``, for callers with scores
     but no ``RunResult`` (the audit): judge metrics are fed by ``passed``.
     """
-    results = _usable(scores)
+    results = run_index.usable_results(scores)
     levels: dict[str, float] = {}
     for metric in sorted({r.metric for r in results}):
-        units = to_units(_case_means(results, metric, metric in judge_metrics), clusters)
-        levels[metric] = _mean(list(units.values()))
+        means = run_index.case_means(results, metric, metric in judge_metrics)
+        levels[metric] = _mean(list(to_units(means, clusters).values()))
     return levels
 
 
-def quality_metrics(run: RunResult) -> frozenset[str]:
-    """Names of the quality metrics with at least one usable result."""
-    return frozenset(r.metric for r in _quality_results(run))
+def quality_metrics(run: RunResult, *, index: RunIndex | None = None) -> frozenset[str]:
+    """Names of the quality metrics with at least one usable result.
+
+    ``index`` is ``run``'s ``run_index.build_index`` when the caller already has it.
+    """
+    return (index if index is not None else run_index.build_index(run)).metrics
 
 
-def metric_case_values(run: RunResult, metric: str, *, judge: bool = False) -> dict[str, float]:
+def metric_case_values(
+    run: RunResult, metric: str, *, judge: bool = False, index: RunIndex | None = None
+) -> dict[str, float]:
     """Per case: the mean value over that metric's usable results, over all trials.
 
     The value is ``score``, or ``passed`` as 1.0 / 0.0 when ``judge`` is True.
     """
-    return _case_means(_quality_results(run), metric, judge)
+    return (index if index is not None else run_index.build_index(run)).case_values(
+        metric, judge=judge
+    )
 
 
 def derived_case_values(run: RunResult, metric: str) -> dict[str, float]:
@@ -119,11 +84,13 @@ def derived_case_values(run: RunResult, metric: str) -> dict[str, float]:
     return {case_id: _mean(v) for case_id, v in values.items()}
 
 
-def case_values(run: RunResult, metric: str, *, judge: bool = False) -> dict[str, float]:
+def case_values(
+    run: RunResult, metric: str, *, judge: bool = False, index: RunIndex | None = None
+) -> dict[str, float]:
     """``derived_case_values`` for cost and latency, else ``metric_case_values``."""
     if metric in DERIVED_METRICS:
         return derived_case_values(run, metric)
-    return metric_case_values(run, metric, judge=judge)
+    return metric_case_values(run, metric, judge=judge, index=index)
 
 
 def judge_changed(metric: str, base: RunResult, head: RunResult) -> bool:
@@ -159,14 +126,12 @@ def trial_outcomes(run: RunResult, metric: str, trials: int) -> list[list[bool]]
     Only cases with a usable result on every one of ``trials`` trials are kept, so an
     errored trial cannot make a case look reliable.
     """
-    by_case: dict[str, dict[int, bool]] = defaultdict(dict)
-    for r in _quality_results(run):
-        if r.metric == metric:
-            by_case[r.case_id][r.trial] = by_case[r.case_id].get(r.trial, True) and r.passed
-    return [list(t.values()) for _, t in sorted(by_case.items()) if len(t) >= trials]
+    return run_index.build_index(run).trial_outcomes(metric, trials)
 
 
-def reliability(run: RunResult, metric: str, trials: int) -> tuple[float | None, float | None]:
+def reliability(
+    run: RunResult, metric: str, trials: int, *, index: RunIndex | None = None
+) -> tuple[float | None, float | None]:
     """``(pass_k, consistency)`` for ``metric``; both None with one trial or no full case.
 
     ``pass_k`` is ``stats.reliability.pass_k`` with ``k = trials``; ``consistency`` is
@@ -174,13 +139,12 @@ def reliability(run: RunResult, metric: str, trials: int) -> tuple[float | None,
     """
     if trials <= 1:
         return None, None
-    outcomes = trial_outcomes(run, metric, trials)
-    if not outcomes:
-        return None, None
-    return pass_k(outcomes, trials), outcome_consistency(outcomes)
+    return (index if index is not None else run_index.build_index(run)).reliability(metric, trials)
 
 
-def reliability_excluded(run: RunResult, metric: str, trials: int) -> int:
+def reliability_excluded(
+    run: RunResult, metric: str, trials: int, *, index: RunIndex | None = None
+) -> int:
     """Cases with a usable ``metric`` result on some trials but not on all ``trials``.
 
     These are the cases ``trial_outcomes`` leaves out of ``pass_k`` and ``consistency``
@@ -188,11 +152,9 @@ def reliability_excluded(run: RunResult, metric: str, trials: int) -> int:
     """
     if trials <= 1:
         return 0
-    seen: dict[str, set[int]] = defaultdict(set)
-    for r in _quality_results(run):
-        if r.metric == metric:
-            seen[r.case_id].add(r.trial)
-    return sum(1 for t in seen.values() if len(t) < trials)
+    return (index if index is not None else run_index.build_index(run)).reliability_excluded(
+        metric, trials
+    )
 
 
 def error_dropped_cases(run: RunResult) -> list[str]:

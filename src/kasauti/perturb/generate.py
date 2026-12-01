@@ -18,7 +18,6 @@ model (see ``model_ops``).
 
 from __future__ import annotations
 
-import asyncio
 import functools
 import json
 import logging
@@ -98,6 +97,8 @@ async def _bounded_gather(jobs: list[Callable[[], Awaitable[T]]], limit: int) ->
     Each job is a thunk, so its coroutine is created only once it holds a slot and a
     cancelled job never leaves an un-awaited coroutine behind.
     """
+    import asyncio  # noqa: PLC0415 - asyncio stays off the CLI start-up path
+
     gate = asyncio.Semaphore(limit)
 
     async def run(job: Callable[[], Awaitable[T]]) -> T:

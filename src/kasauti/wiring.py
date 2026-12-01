@@ -8,21 +8,18 @@ created only on the first judge call: ``validate`` needs no API key.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kasauti.checks.registry import CHECKS, build_check
 from kasauti.checks.scoring import applicable_checks
 from kasauti.clients.errors import ModelClientError
-from kasauti.clients.openai_compat import OpenAICompatClient
 from kasauti.config import ConfigError, load_config
-from kasauti.judge.calibration import load_calibration
-from kasauti.judge.check import JudgeCheck
+from kasauti.judge.lookup import judge_checks
 from kasauti.judge.rubric import load_rubric
 from kasauti.loader import load_cases, load_invariance_cases, unmatched_globs
 from kasauti.models import (
@@ -36,6 +33,10 @@ from kasauti.models import (
 )
 from kasauti.packs.registry import load_packs
 from kasauti.protocols import Check, Pack
+
+if TYPE_CHECKING:
+    from kasauti.clients.openai_compat import OpenAICompatClient
+    from kasauti.judge.check import JudgeCheck
 
 logger = logging.getLogger("kasauti.wiring")
 
@@ -175,6 +176,9 @@ class LazyClient:
             key = os.environ.get(self._key_env)
             if not key:
                 raise ModelClientError(f"environment variable {self._key_env} is not set")
+            # Imported here so that only a judge call loads the HTTP client.
+            from kasauti.clients.openai_compat import OpenAICompatClient  # noqa: PLC0415
+
             self._client = OpenAICompatClient(self._base_url, key)
         return await self._client.complete(model, system, user, json_schema=json_schema)
 
@@ -197,6 +201,8 @@ class ClientPool:
 
     async def aclose(self) -> None:
         """Close every client; one failure neither leaks the rest nor masks the caller's error."""
+        import asyncio  # noqa: PLC0415 - asyncio stays off the CLI start-up path
+
         results = await asyncio.gather(
             *(client.aclose() for client in self.clients.values()), return_exceptions=True
         )
@@ -238,12 +244,18 @@ def _base_url(spec: CheckSpec) -> str:
 
 def missing_judge_keys(checks: list[Check]) -> list[str]:
     """Key variables of built judge checks that are not set now, sorted, each once."""
-    names = {getattr(c, "api_key_env", None) for c in checks if isinstance(c, JudgeCheck)}
+    names = {getattr(c, "api_key_env", None) for c in judge_checks(checks)}
     return sorted(n for n in names if isinstance(n, str) and not os.environ.get(n))
 
 
 def judge_class(root: Path, target_model: str | None, pool: ClientPool) -> type[JudgeCheck]:
-    """A ``JudgeCheck`` subclass that ``build_check`` can build from the spec alone."""
+    """A ``JudgeCheck`` subclass that ``build_check`` can build from the spec alone.
+
+    The judge stack (jsonschema, the HTTP client) is imported here, so only a suite
+    with a judge check loads it.
+    """
+    from kasauti.judge.calibration import load_calibration  # noqa: PLC0415
+    from kasauti.judge.check import JudgeCheck  # noqa: PLC0415
 
     class BoundJudge(JudgeCheck):
         required_params = frozenset({"rubric", "model"})
@@ -273,8 +285,7 @@ def judge_preflight_problems(checks: list[Check]) -> list[str]:
     """Every judge check's ``preflight`` problems, each naming its metric."""
     return [
         f"judge check for metric {c.metric!r}: {problem}"
-        for c in checks
-        if isinstance(c, JudgeCheck)
+        for c in judge_checks(checks)
         for problem in c.preflight()
     ]
 
@@ -289,7 +300,8 @@ def build_checks(
 ) -> list[Check]:
     """Build every check of the suite. Raises ``ValueError`` naming the bad check."""
     extra: dict[str, type[Check]] = pack_checks(packs, suite.pack)
-    extra[JUDGE] = judge_class(root, suite.target.model, pool)
+    if include_judge and any(spec.check == JUDGE for spec in suite.checks):
+        extra[JUDGE] = judge_class(root, suite.target.model, pool)
     built: list[Check] = []
     for index, spec in enumerate(suite.checks, start=1):
         if spec.check == JUDGE and not include_judge:

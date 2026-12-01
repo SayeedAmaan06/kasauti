@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import random
 
+from kasauti.stats._binomial import binomial_variate
 from kasauti.stats._special import t_ppf
 from kasauti.stats.paired import binary_p_worse
 
@@ -58,16 +59,17 @@ def _critical_drop(
 ) -> float:
     """Simulate one suite and return the smallest true drop it would flag.
 
-    Each unit draws one uniform ``u``. Head-only passes are ``u < d/2`` and base-only
+    Each unit has one uniform ``u``. Head-only passes are ``u < d/2`` and base-only
     passes are ``d/2 <= u < d + drop``, so the base-only count grows with the drop
     while every other draw stays fixed (common random numbers). The suite is flagged
     once ``needed`` base-only passes fall in that window, i.e. once ``d + drop``
     exceeds the ``needed``-th smallest of the remaining uniforms. That order statistic
-    of ``m`` uniforms on ``[d/2, 1)`` is drawn directly from a Beta distribution.
+    of ``m`` uniforms on ``[d/2, 1)`` is drawn directly from a Beta distribution, and the
+    head-only count is drawn directly from its binomial distribution.
     """
     p_threshold, max_drop = rule
     half = discordance / 2.0
-    n01 = sum(rng.random() < half for _ in range(n))
+    n01 = binomial_variate(rng, n, half)  # the count of n draws below d/2, in one step
     rest = n - n01
     if n01 not in needed:
         needed[n01] = _needed_n10(n01, n, p_threshold, max_drop)

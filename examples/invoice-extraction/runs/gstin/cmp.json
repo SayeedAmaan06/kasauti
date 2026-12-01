@@ -13,7 +13,7 @@
         "high": 0.06801506583386245,
         "p_worse": 0.5,
         "n": 30,
-        "detectable_drop": 0.26966064829019504,
+        "detectable_drop": 0.27004176720471584,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -31,7 +31,7 @@
         "high": 0.06801506583386245,
         "p_worse": 0.5,
         "n": 30,
-        "detectable_drop": 0.26966064829019504,
+        "detectable_drop": 0.27004176720471584,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -49,7 +49,7 @@
         "high": 0.06801506583386245,
         "p_worse": 0.5,
         "n": 30,
-        "detectable_drop": 0.26966064829019504,
+        "detectable_drop": 0.27004176720471584,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -103,7 +103,7 @@
         "high": 0.06801506583386245,
         "p_worse": 0.5,
         "n": 30,
-        "detectable_drop": 0.26966064829019504,
+        "detectable_drop": 0.27004176720471584,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -121,7 +121,7 @@
         "high": 0.06801506583386245,
         "p_worse": 0.5,
         "n": 30,
-        "detectable_drop": 0.26966064829019504,
+        "detectable_drop": 0.27004176720471584,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -139,7 +139,7 @@
         "high": 0.06801506583386245,
         "p_worse": 0.5,
         "n": 30,
-        "detectable_drop": 0.26966064829019504,
+        "detectable_drop": 0.27004176720471584,
         "pass_k": null,
         "consistency": null,
         "flipped_to_fail": [],
@@ -194,6 +194,7 @@
     ],
     "safety_unchecked": [],
     "safety_removed": [],
+    "errored_in_head_only": [],
     "error_rate": 0.0,
     "notes": [
       "replay run: the cases, checks, trials and gate rules come from base, not from this change"
@@ -289,7 +290,7 @@
       "schema_version": 1,
       "kasauti_version": "0.1.0",
       "seed": 0,
-      "started_at": "2026-12-01T00:55:30.430780Z"
+      "started_at": "2026-12-01T02:28:12.917392Z"
     },
     "head": {
       "suite": "invoices",
@@ -305,7 +306,7 @@
       "schema_version": 1,
       "kasauti_version": "0.1.0",
       "seed": 0,
-      "started_at": "2026-12-01T00:55:27.124274Z"
+      "started_at": "2026-12-01T02:28:11.193243Z"
     }
   },
   "shortcut": null,

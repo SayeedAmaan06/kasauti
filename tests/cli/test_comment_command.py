@@ -146,7 +146,8 @@ def _forbidden_http(monkeypatch: pytest.MonkeyPatch) -> None:
     def client(**kwargs: object) -> httpx.AsyncClient:
         return real(transport=httpx.MockTransport(handler), **kwargs)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(commands_comment.httpx, "AsyncClient", client)
+    # commands_comment imports httpx when it posts; patching the module patches that.
+    monkeypatch.setattr(httpx, "AsyncClient", client)
 
 
 def test_comment_on_403_never_writes_the_job_summary(
