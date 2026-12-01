@@ -1,23 +1,23 @@
-"""The suite-building commands: ``perturb``, ``audit`` and ``judge calibrate``."""
+"""The suite-building commands: ``perturb``, ``audit`` and ``judge calibrate``.
+
+The HTTP client, the judge and the target stack are imported inside the commands that
+use them, so registering these commands costs the other commands nothing.
+"""
 
 from __future__ import annotations
 
-import asyncio
 import os
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
 from kasauti.audit.mutators import MUTATORS
 from kasauti.audit.report import AuditReport, render_audit, render_audit_text
 from kasauti.audit.runner import audit as run_audit
-from kasauti.clients.openai_compat import OpenAICompatClient
 from kasauti.commands_base import guarded, warning_line
 from kasauti.files import CliError, read_run
-from kasauti.judge.calibration import calibrate, describe, save_calibration
-from kasauti.judge.check import parse_threshold
 from kasauti.judge.labels import load_labels
 from kasauti.judge.rubric import load_rubric
 from kasauti.loader import load_cases
@@ -31,7 +31,6 @@ from kasauti.models import (
     check_target_url,
 )
 from kasauti.perturb.generate import generate, write_cases
-from kasauti.pipeline import run_once
 from kasauti.protocols import Check, ModelClient, Mutator, Pack, Perturbation
 from kasauti.wiring import (
     DEFAULT_BASE_URL,
@@ -47,6 +46,9 @@ from kasauti.wiring import (
     resolve,
 )
 
+if TYPE_CHECKING:
+    from kasauti.clients.openai_compat import OpenAICompatClient
+
 ConfigOpt = Annotated[Path, typer.Option("--config", help="Path to kasauti.yaml.")]
 SuiteOpt = Annotated[str, typer.Option("--suite", help="Suite name in the config.")]
 BaseUrlOpt = Annotated[str, typer.Option("--base-url", help="OpenAI-compatible base URL.")]
@@ -58,6 +60,8 @@ judge_app = typer.Typer(help="Judge tools.", no_args_is_help=True, rich_markup_m
 
 def make_client(base_url: str, api_key: str) -> OpenAICompatClient:
     """The model client for model-backed commands; tests replace it."""
+    from kasauti.clients.openai_compat import OpenAICompatClient  # noqa: PLC0415
+
     return OpenAICompatClient(base_url, api_key)
 
 
@@ -161,6 +165,8 @@ def perturb(
     chosen, extra = _ops(ops, spec), _pack_perturbations(packs, spec.pack, root)
     # The client is made last, so nothing that can fail runs between it and its close.
     client = _perturb_client(model, base_url, api_key_env)
+    import asyncio  # noqa: PLC0415 - asyncio stays off the CLI start-up path
+
     derived = asyncio.run(
         _generate(
             cases,
@@ -208,6 +214,8 @@ def _fresh_run(
     config: Path, suite: str, trials: int | None, cache_dir: Path | None, *, include_judge: bool
 ) -> RunResult:
     """A run for the audit; judge checks are built (and paid for) only when it uses them."""
+    from kasauti.pipeline import run_once  # noqa: PLC0415 - loads the target stack
+
     return run_once(
         config,
         suite,
@@ -274,6 +282,8 @@ def audit(
         typer.echo(line)
     pool = ClientPool()
     checks = build_checks(spec, root, packs, pool, include_judge=include_judge)
+    import asyncio  # noqa: PLC0415 - asyncio stays off the CLI start-up path
+
     report = asyncio.run(
         _audit(
             cases, outputs, checks, spec, seed=seed, mutators=_mutators(packs, spec.pack), pool=pool
@@ -292,6 +302,8 @@ def audit(
 async def _calibrate(
     rubric: Path, labels: Path, client: ModelClient, model: str, threshold: float
 ) -> Calibration:
+    from kasauti.judge.calibration import calibrate  # noqa: PLC0415 - loads the judge stack
+
     try:
         return await calibrate(
             load_rubric(rubric), load_labels(labels), client, model, threshold=threshold
@@ -314,12 +326,17 @@ def judge_calibrate(
     config: ConfigOpt = DEFAULT_CONFIG,  # frozen flag: calibration reads no suite
 ) -> None:
     """Measure the judge against human labels and write the calibration."""
+    from kasauti.judge.calibration import describe, save_calibration  # noqa: PLC0415
+    from kasauti.judge.check import parse_threshold  # noqa: PLC0415
+
     level = parse_threshold(threshold)
     check_model_endpoint(base_url, api_key_env)
     key = os.environ.get(api_key_env)
     if not key:
         raise CliError(f"environment variable {api_key_env} is not set")
     client = make_client(base_url, key)
+    import asyncio  # noqa: PLC0415 - asyncio stays off the CLI start-up path
+
     cal = asyncio.run(_calibrate(rubric, labels, client, model, level))
     save_calibration(cal, out)
     typer.echo(describe(cal))

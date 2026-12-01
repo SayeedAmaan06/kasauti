@@ -159,11 +159,33 @@ def _assert_stopped(beat: Path) -> None:
     assert beat.stat().st_size == size
 
 
-def test_a_timed_out_child_is_killed_with_its_children(tmp_path: Path) -> None:
+# How long the tree may take to start, and the timeout that then runs out.
+TREE_START_LIMIT_S = 60.0
+SHORT_TIMEOUT_S = 0.5
+
+
+def test_a_timed_out_child_is_killed_with_its_children(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     parent, beat, ready = _tree_scripts(tmp_path)
+    real_wait_for = asyncio.wait_for
+    child_waits: list[float | None] = []
+
+    async def ready_then_short(awaitable: Any, timeout: float | None) -> Any:  # noqa: ASYNC109
+        """The child's wait times out shortly after the tree is ready, not at a fixed 10 s."""
+        if child_waits:  # later waits (reaping the killed tree) run as written
+            return await real_wait_for(awaitable, timeout)
+        child_waits.append(timeout)
+        deadline = time.monotonic() + TREE_START_LIMIT_S
+        while not ready.exists() and time.monotonic() < deadline:  # noqa: ASYNC110 - a file
+            await asyncio.sleep(0.05)
+        return await real_wait_for(awaitable, SHORT_TIMEOUT_S)
+
+    monkeypatch.setattr(asyncio, "wait_for", ready_then_short)
 
     code, _ = _run_child([sys.executable, "-c", parent], tmp_path, dict(os.environ), 10.0)
 
+    assert child_waits == [10.0]
     assert code is None
     assert ready.exists(), "the grandchild never started within the timeout"
     _assert_stopped(beat)

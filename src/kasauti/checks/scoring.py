@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Awaitable
+from typing import TYPE_CHECKING
 
 from kasauti.models import Case, CaseOutput, CaseScore, CheckResult
 from kasauti.protocols import Check
+
+if TYPE_CHECKING:
+    import asyncio
 
 logger = logging.getLogger("kasauti.checks")
 
@@ -65,6 +68,8 @@ async def _ready(result: CheckResult) -> CheckResult:
 async def _score_one(
     case: Case, out: CaseOutput, checks: list[Check], limit: asyncio.Semaphore
 ) -> CaseScore:
+    import asyncio  # noqa: PLC0415 - asyncio stays off the CLI start-up path
+
     if out.error is not None:
         return CaseScore(case_id=out.case_id, trial=out.trial, tier=case.tier, results=[])
     pending: list[Awaitable[CheckResult]] = []
@@ -86,6 +91,8 @@ async def score_outputs(
     An errored output gets ``results == []``. Only checks that apply to the case run.
     Raises ``ValueError`` when an output names a case not in ``cases``.
     """
+    import asyncio  # noqa: PLC0415 - asyncio stays off the CLI start-up path
+
     by_id = {case.id: case for case in cases}
     missing = sorted({o.case_id for o in outputs if o.case_id not in by_id})
     if missing:

@@ -17,11 +17,12 @@ import stat
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import BinaryIO
 
 from pydantic import ValidationError
 
 from kasauti.models import Case, CaseOutput
-from kasauti.targets.proc import resolve_executable
+from kasauti.targets.which import resolve_executable
 from kasauti.util import canonical_json, sha256_hex
 
 log = logging.getLogger("kasauti.cache")
@@ -88,8 +89,7 @@ class Cache:
                 )
                 return None
             with path.open("rb") as handle:
-                # Bounded even if the file grows, or is a device, after the stat.
-                data = handle.read(MAX_CACHE_FILE_BYTES + 1)
+                data = _bounded_read(handle, info.st_size)
         except FileNotFoundError:
             return None
         except OSError as exc:
@@ -146,6 +146,20 @@ class Cache:
             raise CacheTrackingError(f"git ls-files failed with exit code {done.returncode}")
         names = done.stdout.decode("utf-8", errors="replace").split("\0")
         return sorted(name for name in names if name)
+
+
+def _bounded_read(handle: BinaryIO, size: int) -> bytes:
+    """At most ``MAX_CACHE_FILE_BYTES + 1`` bytes, asking first for the stat size plus one.
+
+    Asking for only the file's size keeps a hit from allocating the whole cap. A file
+    that grew after the stat returns that extra byte, and the rest is read up to the
+    cap, so the result is always identical to ``handle.read(MAX_CACHE_FILE_BYTES + 1)``.
+    """
+    first = min(size, MAX_CACHE_FILE_BYTES) + 1
+    data = handle.read(first)
+    if len(data) < first or len(data) > MAX_CACHE_FILE_BYTES:
+        return data
+    return data + handle.read(MAX_CACHE_FILE_BYTES + 1 - len(data))
 
 
 def _run_git(git: str, directory: Path) -> subprocess.CompletedProcess[bytes]:

@@ -3,26 +3,32 @@
 Exit codes: 0 pass or warn, 1 fail, 2 error or bad config. Errors are one line
 per problem on stderr. No command prints a case input or a model output unless
 ``--show-inputs`` asks for it.
+
+Start-up cost: the target stack (httpx, asyncio subprocesses) and the judge stack
+(jsonschema, the model client) are imported only by the commands that call a target
+or a judge, so ``--help``, ``gate``, ``report``, ``compare`` and ``validate`` on a
+suite with no judge never load them. ``tests/cli/test_cold_start.py`` guards this.
 """
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
 from kasauti import aggregate, commands_comment, commands_tools
-from kasauti.ci import CiOptions, run_ci_job
 from kasauti.commands_base import guarded, setup_logging, utf8_streams, warning_line
 from kasauti.commands_comment import workflow_annotation
 from kasauti.commands_report import case_details, compare_runs, render_reports
 from kasauti.files import CliError, ComparisonFile, read_comparison, read_run, write_model
 from kasauti.models import EXIT_ERROR, EXIT_OK, RunResult, Split
-from kasauti.pipeline import run_once
 from kasauti.report.text import render_text
 from kasauti.wiring import find_suite, load_project
+
+if TYPE_CHECKING:
+    from kasauti.ci import CiOptions, CiOutcome
 
 app = typer.Typer(
     name="kasauti",
@@ -60,6 +66,13 @@ def _cache_dir(value: Path | None) -> Path | None:
     return None if value is None else value.absolute()
 
 
+def run_ci_job(config: Path, suite: str, base_dir: Path, options: CiOptions) -> CiOutcome:
+    """``kasauti.ci.run_ci_job``, imported on first use: it loads the target stack."""
+    from kasauti.ci import run_ci_job as job  # noqa: PLC0415 - see the module docstring
+
+    return job(config, suite, base_dir, options)
+
+
 @app.command()
 @guarded
 def run(
@@ -76,6 +89,8 @@ def run(
     if split not in ("dev", "holdout"):
         raise CliError("--split must be dev or holdout")
     chosen: Split = "dev" if split == "dev" else "holdout"
+    from kasauti.pipeline import run_once  # noqa: PLC0415 - see the module docstring
+
     result = run_once(
         config, suite, split=chosen, replay=replay, trials=trials, cache_dir=_cache_dir(cache_dir)
     )
@@ -191,6 +206,8 @@ def ci(
     config: ConfigOpt = DEFAULT_CONFIG,
 ) -> None:
     """Run base and head, gate the change, write reports and the sticky comment."""
+    from kasauti.ci import CiOptions  # noqa: PLC0415 - see the module docstring
+
     options = CiOptions(
         replay=replay,
         trials=trials,

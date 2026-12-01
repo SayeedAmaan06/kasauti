@@ -6,6 +6,9 @@ from collections.abc import Callable, Sequence
 
 # Room kept back so an "and N more" line always fits after a cut.
 MORE_RESERVE = 64
+# GitHub's hard limit on a comment body. Defined here, not in ``kasauti.github`` (which
+# re-exports it), so rendering a report never loads the comment client.
+GITHUB_BODY_LIMIT = 65_536
 
 
 def cost(lines: Sequence[str]) -> int:

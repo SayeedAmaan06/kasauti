@@ -91,9 +91,9 @@ $ kasauti power --suite invoices --run run.json
 suite invoices: power 80%, paired pass-or-fail units
 date: 30 unit(s), max_drop 0.05
   the run has one trial, so discordance is not measured; assumed values:
-  discordance 0.05: smallest detectable drop 0.300
-  discordance 0.10: smallest detectable drop 0.347
-  discordance 0.20: smallest detectable drop 0.418
+  discordance 0.05: smallest detectable drop 0.294
+  discordance 0.10: smallest detectable drop 0.345
+  discordance 0.20: smallest detectable drop 0.419
 [...]
 ```
 
@@ -102,8 +102,8 @@ decides its behaviour changed. The date fault fails the gate on the `date` metri
 total fault on `total`. The invented GSTIN fails it on four safety results, although every
 metric scored on the quality bills stays at its baseline (only `invariance` dips, by
 0.029, inside its floor). The audit shows the checks catch 250 of 255 planted faults, and
-`power` shows that with 30 cases the smallest drop caught four times in five is 0.300 to
-0.418, depending on how often cases change outcome between runs. The example's
+`power` shows that with 30 cases the smallest drop caught four times in five is 0.294 to
+0.419, depending on how often cases change outcome between runs. The example's
 [README](examples/invoice-extraction/README.md) explains each file and each line.
 
 ## Install and add it to CI
@@ -334,7 +334,7 @@ Verdict: **fail** (exit code 1).
 | date | 1.000 | 0.733 | -0.267 | -0.417 to -0.104 | 0.999 | 0.458 | 30 |
 | gstin | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
 | gstin_valid | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
-| invariance | 1.000 | 1.000 | +0.000 | -0.059 to +0.059 | 0.500 | 0.232 | 35 |
+| invariance | 1.000 | 1.000 | +0.000 | -0.059 to +0.059 | 0.500 | 0.233 | 35 |
 | items | 0.976 | 0.976 | +0.000 | +0.000 to +0.000 | 0.000 | none | 30 |
 | readable | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
 | seller | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
@@ -358,7 +358,7 @@ Verdict: **fail** (exit code 1).
 | date | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
 | gstin | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
 | gstin_valid | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
-| invariance | 1.000 | 1.000 | +0.000 | -0.059 to +0.059 | 0.500 | 0.232 | 35 |
+| invariance | 1.000 | 1.000 | +0.000 | -0.059 to +0.059 | 0.500 | 0.233 | 35 |
 | items | 0.976 | 0.976 | +0.000 | +0.000 to +0.000 | 0.000 | none | 30 |
 | readable | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |
 | seller | 1.000 | 1.000 | +0.000 | -0.067 to +0.068 | 0.500 | 0.270 | 30 |

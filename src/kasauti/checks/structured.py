@@ -1,15 +1,19 @@
-"""Structural checks: json_schema."""
+"""Structural checks: json_schema.
+
+jsonschema is imported when a ``json_schema`` check is built, not when the check
+registry is, so commands on suites that use none never load it.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
-
-from jsonschema import Draft202012Validator
-from jsonschema.exceptions import SchemaError, ValidationError
+from typing import TYPE_CHECKING, Any
 
 from kasauti.checks.base import BaseCheck
 from kasauti.models import Case, CaseOutput, CheckResult, CheckSpec
+
+if TYPE_CHECKING:
+    from jsonschema.exceptions import ValidationError
 
 MAX_REPORTED_ERRORS = 3
 
@@ -26,6 +30,9 @@ class JsonSchema(BaseCheck):
     required_params = frozenset({"schema"})
 
     def __init__(self, spec: CheckSpec, *, root: Path | None = None) -> None:
+        from jsonschema import Draft202012Validator  # noqa: PLC0415 - see the module docstring
+        from jsonschema.exceptions import SchemaError  # noqa: PLC0415
+
         super().__init__(spec, root=root)
         schema: Any = self.params.get("schema")
         if not isinstance(schema, dict):
