@@ -254,3 +254,15 @@ replacement, so a non-ASCII case id never crashes a run after the verdict is kno
 **One implementation each.** Error rate, unchecked safety cases, detectable drop and
 head-only comparison live in `aggregate.py` and `compare.py`; the command line calls them
 and carries no copy. `compare(base=None, head, gate)` is the head-only path.
+
+## Decisions after the pre-release review (these override anything above)
+
+Recorded in full in `docs/decisions/0028-no-quiet-passes.md`. In short: a fingerprint glob
+that matches no file is a config error in `run` and `ci`; a dirty tree with no fingerprint
+globs hashes its working-tree state into the cache key; an unparseable base config is an
+error, not "head only"; cases that errored only in head, a comparison rule that could not
+run, and a safety case removed or demoted in head each give `warn`; on a safety-tier case
+a trace check with an empty trace, and a `must_not_claim` whose field is absent, are
+"nothing to check" errors unless the check opts out (`allow_empty_trace`, `allow_absent`);
+`kasauti run` and `kasauti audit` exit 2 when nothing ran; the reusable workflow fails on
+an event it does not support.
