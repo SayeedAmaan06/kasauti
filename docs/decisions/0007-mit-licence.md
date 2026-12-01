@@ -1,6 +1,6 @@
 # 0007. MIT licence
 
-- Status: proposed (from the v0.1 plan, awaiting approval)
+- Status: accepted
 - Date: 2026-11-30
 - Source: `docs/superpowers/plans/2026-11-30-kasauti-v0.1.md`, "Decisions and next steps"
 

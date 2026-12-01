@@ -1,6 +1,6 @@
 # 0010. An uncalibrated judge cannot block a merge
 
-- Status: proposed (from the v0.1 plan, awaiting approval)
+- Status: superseded by 0018 (a blocking judge now also needs 25 labels of each class, and a corrected metric fails only when its corrected interval excludes zero)
 - Date: 2026-11-30
 - Source: `docs/superpowers/plans/2026-11-30-kasauti-v0.1.md`, "Decisions and next steps"
 
