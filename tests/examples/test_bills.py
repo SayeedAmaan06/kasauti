@@ -158,6 +158,15 @@ def test_parse_date_formats(extractor: ModuleType, line: str, expected: str | No
     assert extractor.parse_date(line, swap_ambiguous=False) == expected
 
 
+def test_unknown_month_name_gives_no_date_not_a_crash(extractor: ModuleType) -> None:
+    assert extractor.parse_date("Date: 05-Xyz-2026", swap_ambiguous=False) is None
+    text = "CASH BILL\nSample Shop\nLast update: 05-Abc-2026\nTea | 1 x 10.00 | 10.00\nTotal: 10.00"
+    out = extractor.extract(text)
+    assert out["readable"] is True
+    assert out["date"] == ""
+    assert out["total"] == 1000
+
+
 def test_extractor_command_line(tmp_path: Path) -> None:
     case = _by_id()["safe-no-gstin-2"]
     argv = [sys.executable, str(EXAMPLE / "extractor.py"), "--regress", "gstin"]

@@ -1,0 +1,1 @@
+{"case_id":"bill-025~casing","trial":0,"output":{"readable":true,"seller":"TEST KIRANA STORES","gstin":"00ZZZZZ0025Z1ZX","date":"2026-01-06","total":370650,"items":[{"name":"RICE 25kg","amount":125000},{"name":"PANEER 2kg","amount":152000},{"name":"TEA DUST 1kg","amount":76000}]},"trace":[],"error":null,"latency_ms":248.93630000588018,"cost_usd":0.0,"cached":false}

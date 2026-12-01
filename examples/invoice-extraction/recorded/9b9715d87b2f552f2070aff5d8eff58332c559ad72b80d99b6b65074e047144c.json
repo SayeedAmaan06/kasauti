@@ -1,1 +1,0 @@
-{"case_id":"bill-021~whitespace","trial":0,"output":{"readable":true,"seller":"Sample Traders","gstin":"00ZZZZZ0021Z1Z1","date":"2026-07-14","total":76126,"items":[{"name":"Toor dal 5kg","amount":72500}]},"trace":[],"error":null,"latency_ms":1123.7379999947734,"cost_usd":0.0,"cached":false}

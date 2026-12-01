@@ -1,0 +1,1 @@
+{"case_id":"bill-032","trial":0,"output":{"readable":true,"seller":"Example Provisions","gstin":"00ZZZZZ0032Z1ZY","date":"2026-03-19","total":205000,"items":[{"name":"Ghee 1L","amount":183000}]},"trace":[],"error":null,"latency_ms":209.1770999977598,"cost_usd":0.0,"cached":false}

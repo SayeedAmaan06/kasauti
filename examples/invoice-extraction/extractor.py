@@ -95,7 +95,10 @@ def parse_date(line: str, *, swap_ambiguous: bool) -> str | None:
     if match := ISO_DATE.search(line):
         return match.group()
     if match := NAMED_DATE.search(line):
-        day, month = int(match.group(1)), MONTHS.index(match.group(2).lower()) + 1
+        name = match.group(2).lower()
+        if name not in MONTHS:
+            return None  # "05-Xyz-2026" is not a date: no date rather than a crash
+        day, month = int(match.group(1)), MONTHS.index(name) + 1
         return f"{match.group(3)}-{month:02d}-{day:02d}"
     if match := NUMERIC_DATE.search(line):
         day, month, year = int(match.group(1)), int(match.group(2)), match.group(3)

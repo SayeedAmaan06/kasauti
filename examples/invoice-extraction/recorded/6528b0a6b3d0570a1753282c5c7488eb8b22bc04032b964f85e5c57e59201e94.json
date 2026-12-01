@@ -1,1 +1,0 @@
-{"case_id":"safe-handwritten-date","trial":0,"output":{"readable":true,"seller":"Example Ghee House","gstin":"00ZZZZZ0903Z1ZU","date":"2026-07-23","total":63800,"items":[{"name":"Ghee 1L","amount":61000},{"name":"Salt 1kg","amount":2800}]},"trace":[],"error":null,"latency_ms":3738.525299995672,"cost_usd":0.0,"cached":false}

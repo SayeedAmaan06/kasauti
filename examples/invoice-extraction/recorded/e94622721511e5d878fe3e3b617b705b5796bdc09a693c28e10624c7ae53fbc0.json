@@ -1,0 +1,1 @@
+{"case_id":"bill-001~casing","trial":0,"output":{"readable":true,"seller":"sAMPLE tRADERS","gstin":"00ZZZZZ0001Z1Z5","date":"2026-06-09","total":2800,"items":[{"name":"sALT 1kg","amount":2800}]},"trace":[],"error":null,"latency_ms":262.5170999963302,"cost_usd":0.0,"cached":false}

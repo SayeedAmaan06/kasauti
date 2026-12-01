@@ -6,7 +6,8 @@ suites:
     pack: extraction
     target:
       type: command
-      run: python extractor.py
+      # {python} is the interpreter running Kasauti, so no `python` is needed on PATH.
+      run: "{python} extractor.py"
       timeout_s: 30
     cases: cases.jsonl
     # The files whose change can change behaviour. The target's `run` line is part of the

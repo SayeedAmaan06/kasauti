@@ -22,8 +22,7 @@ SUITE = "invoices"
 def _suite_with(demo: ModuleType, regress: tuple[str, ...]) -> SuiteConfig:
     config, _ = load_project(EXAMPLE / "kasauti.yaml")
     suite = find_suite(config, SUITE)
-    run_line = demo.run_line(regress).removeprefix("run: ")
-    target = suite.target.model_copy(update={"run": run_line})
+    target = suite.target.model_copy(update={"run": demo.run_command(regress)})
     return suite.model_copy(update={"target": target})
 
 

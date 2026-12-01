@@ -1,1 +1,0 @@
-{"case_id":"bill-006~whitespace","trial":0,"output":{"readable":true,"seller":"Specimen Foods","gstin":"00ZZZZZ0006Z1Z0","date":"2026-12-28","total":239500,"items":[{"name":"Turmeric 1kg","amount":22000},{"name":"Toor dal 5kg","amount":217500}]},"trace":[],"error":null,"latency_ms":1145.5210999993142,"cost_usd":0.0,"cached":false}
