@@ -43,6 +43,7 @@
     "notes": [],
     "removed": [],
     "safety_failures": [],
+    "safety_removed": [],
     "safety_unchecked": []
   },
   "manifests": {

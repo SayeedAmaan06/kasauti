@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -10,6 +12,7 @@ import yaml
 
 from kasauti.clients.errors import ModelClientError
 from kasauti.commands_tools import validation_problems
+from kasauti.files import CliError
 from kasauti.judge.calibration import save_calibration
 from kasauti.judge.check import JudgeCheck
 from kasauti.manifest import (
@@ -22,7 +25,15 @@ from kasauti.manifest import (
 )
 from kasauti.models import Calibration, Case, SuiteConfig
 from kasauti.packs.registry import load_packs
-from kasauti.wiring import ClientPool, LazyClient, build_checks, find_suite, load_project
+from kasauti.pipeline import run_once
+from kasauti.wiring import (
+    ClientPool,
+    LazyClient,
+    build_checks,
+    find_suite,
+    load_project,
+    missing_judge_keys,
+)
 
 RUBRIC = """\
 name: reply
@@ -187,5 +198,132 @@ def test_git_sha_falls_back_to_github_sha(tmp_path: Path, monkeypatch: pytest.Mo
     assert git_sha(tmp_path) == "deadbeef"
 
 
+@pytest.mark.parametrize("name", ["GITHUB_TOKEN", "github_token", "ACTIONS_RUNTIME_TOKEN"])
+def test_judge_key_may_not_be_a_runner_secret(tmp_path: Path, name: str) -> None:
+    config = _project(tmp_path, {"api_key_env": name})
+
+    with pytest.raises(ValueError, match="api_key_env"):
+        _built(config)
+    assert any("api_key_env" in p for p in validation_problems(config))
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://judge.example.com/v1", "https://169.254.169.254/v1", "https://user:pw@x.example/v1"],
+)
+def test_judge_base_url_must_pass_the_target_url_rules(tmp_path: Path, url: str) -> None:
+    config = _project(tmp_path, {"base_url": url})
+
+    with pytest.raises(ValueError, match="base_url"):
+        _built(config)
+
+
+def test_a_missing_judge_key_is_named_but_validate_does_not_care(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("KASAUTI_JUDGE_KEY", raising=False)
+    config = _project(tmp_path, {"api_key_env": "KASAUTI_JUDGE_KEY"})
+    _, judges = _built(config)
+
+    assert missing_judge_keys(list(judges)) == ["KASAUTI_JUDGE_KEY"]
+    assert validation_problems(config) == []
+    monkeypatch.setenv("KASAUTI_JUDGE_KEY", "sk-test")
+    assert missing_judge_keys(list(judges)) == []
+
+
+def test_a_run_with_a_missing_judge_key_stops_before_any_target_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("KASAUTI_JUDGE_KEY", raising=False)
+    config = _project(tmp_path, {"api_key_env": "KASAUTI_JUDGE_KEY"})
+    data = yaml.safe_load(config.read_text(encoding="utf-8"))
+    marker = tmp_path / "called"
+    data["suites"][0]["target"] = {"type": "python", "function": "judged_target:reply"}
+    config.write_text(yaml.safe_dump(data), encoding="utf-8")
+    (tmp_path / "judged_target.py").write_text(
+        f"import pathlib\ndef reply(x):\n    pathlib.Path({str(marker)!r}).touch()\n"
+        "    return {'text': 'hi'}\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(CliError, match="KASAUTI_JUDGE_KEY"):
+        run_once(config, "s", cache_dir=tmp_path / "cache")
+    assert not marker.exists()
+
+
+def test_git_sha_marks_a_dirty_tree_but_not_kasauti_output(tmp_path: Path) -> None:
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("git is not installed")
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    (tmp_path / "prompt.txt").write_text("v1", encoding="utf-8")
+    subprocess.run([git, "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run([git, "add", "prompt.txt"], cwd=tmp_path, check=True)
+    subprocess.run([git, *who, "commit", "-q", "-m", "x"], cwd=tmp_path, check=True)
+    clean = git_sha(tmp_path)
+    (tmp_path / ".kasauti" / "out").mkdir(parents=True)
+    (tmp_path / ".kasauti" / "out" / "report.md").write_text("r", encoding="utf-8")
+
+    assert len(clean) == 40
+    assert git_sha(tmp_path) == clean
+    (tmp_path / "prompt.txt").write_text("v2", encoding="utf-8")
+    assert git_sha(tmp_path) == f"{clean}+dirty"
+
+
 def test_packs_load_for_known_checks() -> None:
     assert {"agent", "classification", "extraction", "generation"} <= set(load_packs())
+
+
+def test_wiring_passes_the_calibration_to_the_judge_constructor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _project(tmp_path)
+    _, judges = _built(config)
+    save_calibration(_calibration(judges[0]), tmp_path / "cal.json")
+    seen: list[object] = []
+    original = JudgeCheck.__init__
+
+    def spy(self: JudgeCheck, *args: object, **kwargs: object) -> None:
+        seen.append(kwargs.get("calibration"))
+        original(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(JudgeCheck, "__init__", spy)
+    _, built = _built(_project(tmp_path, {"calibration": "cal.json"}))
+
+    assert isinstance(seen[0], Calibration)
+    assert built[0].calibration == seen[0]
+    with pytest.raises(AttributeError):
+        built[0].calibration = None
+
+
+def test_a_judge_preflight_problem_stops_the_run_before_any_target_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KASAUTI_JUDGE_KEY", "sk-test")
+    # A loopback port nothing listens on: even a regression never reaches the network.
+    judge = {"api_key_env": "KASAUTI_JUDGE_KEY", "base_url": "http://127.0.0.1:9/v1"}
+    config = _project(tmp_path, judge)
+    data = yaml.safe_load(config.read_text(encoding="utf-8"))
+    marker = tmp_path / "called"
+    data["suites"][0]["target"] = {"type": "python", "function": "preflight_target:reply"}
+    config.write_text(yaml.safe_dump(data), encoding="utf-8")
+    (tmp_path / "preflight_target.py").write_text(
+        f"import pathlib\ndef reply(x):\n    pathlib.Path({str(marker)!r}).touch()\n"
+        "    return {'text': 'hi'}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(JudgeCheck, "preflight", lambda self: ["rubric 'reply' has no criteria"])
+
+    with pytest.raises(CliError, match="no criteria") as caught:
+        run_once(config, "s", cache_dir=tmp_path / "cache")
+    assert "\n" not in str(caught.value)
+    assert not marker.exists()
+
+
+def test_validate_reports_judge_preflight_problems(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _project(tmp_path)
+    monkeypatch.setattr(JudgeCheck, "preflight", lambda self: ["judge base_url: bad"])
+
+    assert any("judge base_url: bad" in p for p in validation_problems(config))

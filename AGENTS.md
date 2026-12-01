@@ -135,7 +135,7 @@ when a calibration file was supplied and its `threshold` equals the check's thre
 `RunResult.clusters` maps case id to cluster for cases that declare one.
 
 **Lead decisions on Wave 1 requests.** `Calibration.threshold` exists;
-`judge_can_block(cal, rubric_hash, model, *, threshold=1.0)` also needs at least 20 labels
+`judge_can_block(cal, rubric_hash, model, *, threshold=1.0)` also needs at least 25 labels
 of each class. `run_suite` refuses a cache with an empty fingerprint. `Cache(root)` stores
 under `root/.kasauti/cache/`; `root` is the directory holding `kasauti.yaml`.
 
@@ -223,3 +223,34 @@ when built, so a typo such as `feild` or `tag` is an error, not a silent default
 
 **Safety cases nobody checks.** A safety-tier case to which no check applies is a config
 error: `kasauti validate` reports it and `kasauti run` exits 2.
+
+## Decisions after the Wave 2 review (these override anything above)
+
+**Fork verdicts are advisory.** A fork pull request runs the fork's own workflow file, so
+no code in this repository can make its verdict binding. Maintainers who need a binding
+gate enforce it through a required workflow owned by the base repository (a ruleset).
+`SECURITY.md` and `docs/ci.md` say this plainly. Inside that limit the code still fails
+closed: in replay mode `kasauti ci` takes the cases, checks, invariance block, trials and
+gate from the base config, and uses the head only for the files the fingerprint hashes.
+
+**The gate process never holds the comment token.** `kasauti ci` in the Action runs with
+`--no-comment`; a separate step runs `kasauti comment --report FILE --suite NAME --pr N`
+and is the only step given `GITHUB_TOKEN`. `kasauti ci --comment` stays for local and
+non-Action use.
+
+**Command targets.** The `run` line may contain the token `{python}`, replaced at run time
+by the interpreter running Kasauti; templates, fixtures and examples use it instead of a
+bare `python`. The child gets `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8`, and its stdin is
+ASCII-escaped JSON, so non-ASCII input survives on every OS.
+
+**Change is raw.** `MetricDelta.delta` is head minus base on shared units, exactly. The
+posterior or t interval is reported beside it, and the tolerance applies to the raw change.
+
+**Judge blocking needs 25 labels of each class** (not 20) and 50 in total.
+
+**Terminal output is UTF-8.** The CLI reconfigures stdout and stderr to UTF-8 with
+replacement, so a non-ASCII case id never crashes a run after the verdict is known.
+
+**One implementation each.** Error rate, unchecked safety cases, detectable drop and
+head-only comparison live in `aggregate.py` and `compare.py`; the command line calls them
+and carries no copy. `compare(base=None, head, gate)` is the head-only path.

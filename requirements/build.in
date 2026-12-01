@@ -1,0 +1,2 @@
+# Input for requirements/build.txt: the exact build backend pyproject.toml pins.
+hatchling==1.33.0

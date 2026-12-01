@@ -1,6 +1,311 @@
 {
   "kasauti_version": "0.1.0",
   "surface": {
+    "cli": {
+      "kasauti": {
+        "-v/--verbose": {
+          "default": "False",
+          "required": false
+        }
+      },
+      "kasauti audit": {
+        "--cache-dir": {
+          "default": "None",
+          "required": false
+        },
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        },
+        "--format": {
+          "default": "'text'",
+          "required": false
+        },
+        "--include-judge": {
+          "default": "False",
+          "required": false
+        },
+        "--run": {
+          "default": "None",
+          "required": false
+        },
+        "--seed": {
+          "default": "0",
+          "required": false
+        },
+        "--suite": {
+          "default": null,
+          "required": true
+        },
+        "--trials": {
+          "default": "None",
+          "required": false
+        }
+      },
+      "kasauti ci": {
+        "--base-dir": {
+          "default": null,
+          "required": true
+        },
+        "--cache-dir": {
+          "default": "None",
+          "required": false
+        },
+        "--comment-author": {
+          "default": "None",
+          "required": false
+        },
+        "--comment/--no-comment": {
+          "default": "False",
+          "required": false
+        },
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        },
+        "--out-dir": {
+          "default": "'.kasauti/out'",
+          "required": false
+        },
+        "--pr": {
+          "default": "None",
+          "required": false
+        },
+        "--replay": {
+          "default": "False",
+          "required": false
+        },
+        "--show-inputs": {
+          "default": "False",
+          "required": false
+        },
+        "--suite": {
+          "default": null,
+          "required": true
+        },
+        "--trials": {
+          "default": "None",
+          "required": false
+        }
+      },
+      "kasauti comment": {
+        "--comment-author": {
+          "default": "None",
+          "required": false
+        },
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        },
+        "--pr": {
+          "default": null,
+          "required": true
+        },
+        "--report": {
+          "default": null,
+          "required": true
+        },
+        "--suite": {
+          "default": null,
+          "required": true
+        }
+      },
+      "kasauti compare": {
+        "--base": {
+          "default": null,
+          "required": true
+        },
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        },
+        "--head": {
+          "default": null,
+          "required": true
+        },
+        "--out": {
+          "default": null,
+          "required": true
+        },
+        "--suite": {
+          "default": "None",
+          "required": false
+        }
+      },
+      "kasauti gate": {
+        "--comparison": {
+          "default": null,
+          "required": true
+        },
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        },
+        "--suite": {
+          "default": "None",
+          "required": false
+        }
+      },
+      "kasauti init": {
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        },
+        "--dir": {
+          "default": "'.'",
+          "required": false
+        },
+        "--pack": {
+          "default": null,
+          "required": true
+        }
+      },
+      "kasauti judge": {},
+      "kasauti judge calibrate": {
+        "--api-key-env": {
+          "default": "'OPENAI_API_KEY'",
+          "required": false
+        },
+        "--base-url": {
+          "default": "'https://api.openai.com/v1'",
+          "required": false
+        },
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        },
+        "--labels": {
+          "default": null,
+          "required": true
+        },
+        "--model": {
+          "default": null,
+          "required": true
+        },
+        "--out": {
+          "default": null,
+          "required": true
+        },
+        "--rubric": {
+          "default": null,
+          "required": true
+        },
+        "--threshold": {
+          "default": "1.0",
+          "required": false
+        }
+      },
+      "kasauti perturb": {
+        "--api-key-env": {
+          "default": "'OPENAI_API_KEY'",
+          "required": false
+        },
+        "--base-url": {
+          "default": "'https://api.openai.com/v1'",
+          "required": false
+        },
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        },
+        "--model": {
+          "default": "None",
+          "required": false
+        },
+        "--ops": {
+          "default": "None",
+          "required": false
+        },
+        "--out": {
+          "default": "None",
+          "required": false
+        },
+        "--seed": {
+          "default": "0",
+          "required": false
+        },
+        "--suite": {
+          "default": null,
+          "required": true
+        }
+      },
+      "kasauti power": {
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        },
+        "--run": {
+          "default": "None",
+          "required": false
+        },
+        "--suite": {
+          "default": null,
+          "required": true
+        }
+      },
+      "kasauti report": {
+        "--base": {
+          "default": "None",
+          "required": false
+        },
+        "--comparison": {
+          "default": null,
+          "required": true
+        },
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        },
+        "--format": {
+          "default": "'md'",
+          "required": false
+        },
+        "--head": {
+          "default": "None",
+          "required": false
+        },
+        "--show-inputs": {
+          "default": "False",
+          "required": false
+        }
+      },
+      "kasauti run": {
+        "--cache-dir": {
+          "default": "None",
+          "required": false
+        },
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        },
+        "--out": {
+          "default": null,
+          "required": true
+        },
+        "--replay": {
+          "default": "False",
+          "required": false
+        },
+        "--split": {
+          "default": "'dev'",
+          "required": false
+        },
+        "--suite": {
+          "default": null,
+          "required": true
+        },
+        "--trials": {
+          "default": "None",
+          "required": false
+        }
+      },
+      "kasauti validate": {
+        "--config": {
+          "default": "'kasauti.yaml'",
+          "required": false
+        }
+      }
+    },
     "constants": {
       "COST_METRIC": "cost_usd",
       "EXIT_ERROR": 2,
@@ -42,6 +347,1147 @@
         "tool_call",
         "write"
       ]
+    },
+    "functions": {
+      "kasauti.audit.runner.audit": {
+        "async": true,
+        "parameters": [
+          {
+            "annotation": "list[Case]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cases"
+          },
+          {
+            "annotation": "list[CaseOutput]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "outputs"
+          },
+          {
+            "annotation": "list[Check]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "checks"
+          },
+          {
+            "annotation": "GateSpec | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "gate"
+          },
+          {
+            "annotation": "int",
+            "default": "0",
+            "kind": "KEYWORD_ONLY",
+            "name": "seed"
+          },
+          {
+            "annotation": "Mapping[str, Mutator] | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "mutators"
+          }
+        ],
+        "returns": "AuditReport"
+      },
+      "kasauti.cache.cache_key": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "fingerprint"
+          },
+          {
+            "annotation": "Case",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "case"
+          },
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "trial"
+          }
+        ],
+        "returns": "str"
+      },
+      "kasauti.checks.confidence.calibration_error": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Sequence[float]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "confidences"
+          },
+          {
+            "annotation": "Sequence[bool]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "corrects"
+          },
+          {
+            "annotation": "int",
+            "default": "10",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "bins"
+          }
+        ],
+        "returns": "float"
+      },
+      "kasauti.checks.confidence.debiased_calibration_error": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Sequence[float]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "confidences"
+          },
+          {
+            "annotation": "Sequence[bool]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "corrects"
+          },
+          {
+            "annotation": "int",
+            "default": "10",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "bins"
+          }
+        ],
+        "returns": "float"
+      },
+      "kasauti.checks.items.assign": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "list[list[float]]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cost"
+          }
+        ],
+        "returns": "list[tuple[int, int]]"
+      },
+      "kasauti.checks.registry.build_check": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "CheckSpec",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "spec"
+          },
+          {
+            "annotation": "Mapping[str, type[Check]] | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "extra"
+          },
+          {
+            "annotation": "Path | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "root"
+          }
+        ],
+        "returns": "Check"
+      },
+      "kasauti.checks.scoring.score_outputs": {
+        "async": true,
+        "parameters": [
+          {
+            "annotation": "list[Case]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cases"
+          },
+          {
+            "annotation": "list[CaseOutput]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "outputs"
+          },
+          {
+            "annotation": "list[Check]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "checks"
+          }
+        ],
+        "returns": "list[CaseScore]"
+      },
+      "kasauti.checks.text.normalize_text": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "text"
+          }
+        ],
+        "returns": "str"
+      },
+      "kasauti.compare.compare": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "RunResult | None",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "base"
+          },
+          {
+            "annotation": "RunResult",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "head"
+          },
+          {
+            "annotation": "GateSpec",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "gate"
+          }
+        ],
+        "returns": "Comparison"
+      },
+      "kasauti.config.check_config": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "KasautiConfig",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "config"
+          },
+          {
+            "annotation": "Path",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "root"
+          },
+          {
+            "annotation": "Collection[str] | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "known_checks"
+          }
+        ],
+        "returns": "list[str]"
+      },
+      "kasauti.config.load_config": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Path",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "path"
+          },
+          {
+            "annotation": "Collection[str] | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "known_checks"
+          }
+        ],
+        "returns": "KasautiConfig"
+      },
+      "kasauti.gate.decide": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Comparison",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cmp"
+          },
+          {
+            "annotation": "GateSpec",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "gate"
+          },
+          {
+            "annotation": "Mapping[str, bool] | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "judge_blocking"
+          }
+        ],
+        "returns": "Verdict"
+      },
+      "kasauti.github.upsert_comment": {
+        "async": true,
+        "parameters": [
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "repo"
+          },
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "pr"
+          },
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "body"
+          },
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "marker"
+          },
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "token"
+          },
+          {
+            "annotation": "httpx.AsyncClient",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "http"
+          },
+          {
+            "annotation": "str",
+            "default": "'github-actions[bot]'",
+            "kind": "KEYWORD_ONLY",
+            "name": "author"
+          },
+          {
+            "annotation": "Sleep",
+            "default": "asyncio.tasks.sleep",
+            "kind": "KEYWORD_ONLY",
+            "name": "sleep"
+          },
+          {
+            "annotation": "bool",
+            "default": "True",
+            "kind": "KEYWORD_ONLY",
+            "name": "summary_fallback"
+          }
+        ],
+        "returns": "None"
+      },
+      "kasauti.github.write_step_summary": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "body"
+          }
+        ],
+        "returns": "None"
+      },
+      "kasauti.judge.calibration.calibrate": {
+        "async": true,
+        "parameters": [
+          {
+            "annotation": "Rubric",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "rubric"
+          },
+          {
+            "annotation": "list[Label]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "labels"
+          },
+          {
+            "annotation": "ModelClient",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "client"
+          },
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "model"
+          },
+          {
+            "annotation": "float",
+            "default": "1.0",
+            "kind": "KEYWORD_ONLY",
+            "name": "threshold"
+          }
+        ],
+        "returns": "Calibration"
+      },
+      "kasauti.judge.calibration.corrected": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "float",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "p"
+          },
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "n"
+          },
+          {
+            "annotation": "Calibration",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cal"
+          },
+          {
+            "annotation": "float",
+            "default": "0.95",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "level"
+          }
+        ],
+        "returns": "tuple[float, float, float]"
+      },
+      "kasauti.judge.calibration.describe": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Calibration",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cal"
+          },
+          {
+            "annotation": "float",
+            "default": "0.95",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "level"
+          }
+        ],
+        "returns": "str"
+      },
+      "kasauti.judge.calibration.judge_can_block": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Calibration | None",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cal"
+          },
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "rubric_hash"
+          },
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "model"
+          },
+          {
+            "annotation": "float",
+            "default": "1.0",
+            "kind": "KEYWORD_ONLY",
+            "name": "threshold"
+          }
+        ],
+        "returns": "bool"
+      },
+      "kasauti.judge.calibration.load_calibration": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Path | str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "path"
+          }
+        ],
+        "returns": "Calibration"
+      },
+      "kasauti.judge.calibration.save_calibration": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Calibration",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cal"
+          },
+          {
+            "annotation": "Path | str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "path"
+          }
+        ],
+        "returns": "None"
+      },
+      "kasauti.judge.calibration.youden_interval": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Calibration",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cal"
+          },
+          {
+            "annotation": "float",
+            "default": "0.95",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "level"
+          }
+        ],
+        "returns": "tuple[float, float]"
+      },
+      "kasauti.judge.labels.load_labels": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Path | str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "path"
+          }
+        ],
+        "returns": "list[Label]"
+      },
+      "kasauti.judge.rubric.load_rubric": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Path | str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "path"
+          }
+        ],
+        "returns": "Rubric"
+      },
+      "kasauti.judge.rubric.rubric_hash": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Rubric",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "rubric"
+          }
+        ],
+        "returns": "str"
+      },
+      "kasauti.loader.cases_hash": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "list[Case]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cases"
+          }
+        ],
+        "returns": "str"
+      },
+      "kasauti.loader.fingerprint": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "list[str]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "globs"
+          },
+          {
+            "annotation": "Path",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "root"
+          },
+          {
+            "annotation": "dict[str, str]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "env"
+          }
+        ],
+        "returns": "str"
+      },
+      "kasauti.loader.load_cases": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Path",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "path"
+          },
+          {
+            "annotation": "Split | None",
+            "default": "'dev'",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "split"
+          }
+        ],
+        "returns": "list[Case]"
+      },
+      "kasauti.models.check_schema_version": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "found"
+          },
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "what"
+          }
+        ],
+        "returns": "None"
+      },
+      "kasauti.models.check_target_url": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "url"
+          }
+        ],
+        "returns": "None"
+      },
+      "kasauti.packs.registry.get_pack": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "name"
+          }
+        ],
+        "returns": "Pack"
+      },
+      "kasauti.packs.registry.load_packs": {
+        "async": false,
+        "parameters": [],
+        "returns": "dict[str, Pack]"
+      },
+      "kasauti.perturb.generate.generate": {
+        "async": true,
+        "parameters": [
+          {
+            "annotation": "list[Case]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cases"
+          },
+          {
+            "annotation": "list[str]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "ops"
+          },
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "KEYWORD_ONLY",
+            "name": "seed"
+          },
+          {
+            "annotation": "ModelClient | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "client"
+          },
+          {
+            "annotation": "str | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "model"
+          },
+          {
+            "annotation": "Path | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "cache_path"
+          },
+          {
+            "annotation": "Mapping[str, Perturbation] | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "extra"
+          },
+          {
+            "annotation": "int",
+            "default": "4",
+            "kind": "KEYWORD_ONLY",
+            "name": "concurrency"
+          }
+        ],
+        "returns": "list[Case]"
+      },
+      "kasauti.perturb.invariance.score_invariance": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "list[Case]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cases"
+          },
+          {
+            "annotation": "list[CaseOutput]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "outputs"
+          },
+          {
+            "annotation": "list[str]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "fields"
+          }
+        ],
+        "returns": "list[CaseScore]"
+      },
+      "kasauti.pipeline.run_ci": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Path",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "config_path"
+          },
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "suite_name"
+          },
+          {
+            "annotation": "Path",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "base_dir"
+          },
+          {
+            "annotation": "CiOptions | None",
+            "default": "None",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "options"
+          }
+        ],
+        "returns": "Verdict"
+      },
+      "kasauti.pipeline.run_once": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Path",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "config_path"
+          },
+          {
+            "annotation": "str",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "suite_name"
+          },
+          {
+            "annotation": "Split",
+            "default": "'dev'",
+            "kind": "KEYWORD_ONLY",
+            "name": "split"
+          },
+          {
+            "annotation": "bool",
+            "default": "False",
+            "kind": "KEYWORD_ONLY",
+            "name": "replay"
+          },
+          {
+            "annotation": "int | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "trials"
+          },
+          {
+            "annotation": "Path | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "cache_dir"
+          },
+          {
+            "annotation": "bool",
+            "default": "True",
+            "kind": "KEYWORD_ONLY",
+            "name": "include_judge"
+          }
+        ],
+        "returns": "RunResult"
+      },
+      "kasauti.report.json_report.render_json": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Comparison",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cmp"
+          },
+          {
+            "annotation": "Verdict",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "verdict"
+          },
+          {
+            "annotation": "dict[str, RunManifest]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "manifests"
+          }
+        ],
+        "returns": "str"
+      },
+      "kasauti.report.markdown.render_markdown": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "Comparison",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cmp"
+          },
+          {
+            "annotation": "Verdict",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "verdict"
+          },
+          {
+            "annotation": "dict[str, RunManifest]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "manifests"
+          },
+          {
+            "annotation": "bool",
+            "default": "False",
+            "kind": "KEYWORD_ONLY",
+            "name": "show_inputs"
+          },
+          {
+            "annotation": "dict[str, list[str]] | None",
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "name": "details"
+          }
+        ],
+        "returns": "str"
+      },
+      "kasauti.runner.run_suite": {
+        "async": true,
+        "parameters": [
+          {
+            "annotation": "SuiteConfig",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "suite"
+          },
+          {
+            "annotation": "list[Case]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cases"
+          },
+          {
+            "annotation": "Target",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "target"
+          },
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "KEYWORD_ONLY",
+            "name": "trials"
+          },
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "KEYWORD_ONLY",
+            "name": "concurrency"
+          },
+          {
+            "annotation": "Cache | None",
+            "default": null,
+            "kind": "KEYWORD_ONLY",
+            "name": "cache"
+          },
+          {
+            "annotation": "bool",
+            "default": null,
+            "kind": "KEYWORD_ONLY",
+            "name": "replay"
+          },
+          {
+            "annotation": "str",
+            "default": "''",
+            "kind": "KEYWORD_ONLY",
+            "name": "fingerprint"
+          }
+        ],
+        "returns": "list[CaseOutput]"
+      },
+      "kasauti.stats.intervals.wilson": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "k"
+          },
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "n"
+          },
+          {
+            "annotation": "float",
+            "default": "0.95",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "level"
+          }
+        ],
+        "returns": "tuple[float, float]"
+      },
+      "kasauti.stats.multiple.holm_reject": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "list[float]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "p_values"
+          },
+          {
+            "annotation": "float",
+            "default": "0.05",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "alpha"
+          }
+        ],
+        "returns": "list[bool]"
+      },
+      "kasauti.stats.paired.paired_binary": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "n11"
+          },
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "n10"
+          },
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "n01"
+          },
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "n00"
+          },
+          {
+            "annotation": "int",
+            "default": "20000",
+            "kind": "KEYWORD_ONLY",
+            "name": "draws"
+          },
+          {
+            "annotation": "int",
+            "default": "0",
+            "kind": "KEYWORD_ONLY",
+            "name": "seed"
+          },
+          {
+            "annotation": "float",
+            "default": "0.95",
+            "kind": "KEYWORD_ONLY",
+            "name": "level"
+          }
+        ],
+        "returns": "Paired"
+      },
+      "kasauti.stats.paired.paired_graded": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "list[float]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "diffs"
+          },
+          {
+            "annotation": "float",
+            "default": "0.95",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "level"
+          },
+          {
+            "annotation": "int",
+            "default": "0",
+            "kind": "KEYWORD_ONLY",
+            "name": "seed"
+          },
+          {
+            "annotation": "int",
+            "default": "10000",
+            "kind": "KEYWORD_ONLY",
+            "name": "flips"
+          }
+        ],
+        "returns": "Paired"
+      },
+      "kasauti.stats.power.detectable_drop": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "n"
+          },
+          {
+            "annotation": "float",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "discordance"
+          },
+          {
+            "annotation": "float",
+            "default": "0.8",
+            "kind": "KEYWORD_ONLY",
+            "name": "power"
+          },
+          {
+            "annotation": "int",
+            "default": "0",
+            "kind": "KEYWORD_ONLY",
+            "name": "seed"
+          },
+          {
+            "annotation": "float",
+            "default": "0.95",
+            "kind": "KEYWORD_ONLY",
+            "name": "p_threshold"
+          },
+          {
+            "annotation": "int",
+            "default": "2000",
+            "kind": "KEYWORD_ONLY",
+            "name": "draws"
+          },
+          {
+            "annotation": "float",
+            "default": "0.0",
+            "kind": "KEYWORD_ONLY",
+            "name": "max_drop"
+          }
+        ],
+        "returns": "float"
+      },
+      "kasauti.stats.reliability.pass_k": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "list[list[bool]]",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "outcomes"
+          },
+          {
+            "annotation": "int",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "k"
+          }
+        ],
+        "returns": "float"
+      },
+      "kasauti.targets.factory.make_target": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "TargetSpec",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "spec"
+          },
+          {
+            "annotation": "Path",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cwd"
+          }
+        ],
+        "returns": "Target"
+      },
+      "kasauti.targets.factory.open_target": {
+        "async": false,
+        "parameters": [
+          {
+            "annotation": "TargetSpec",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "spec"
+          },
+          {
+            "annotation": "Path",
+            "default": null,
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "name": "cwd"
+          }
+        ],
+        "returns": "AsyncIterator[Target]"
+      }
     },
     "models": {
       "Calibration": {
@@ -246,6 +1692,10 @@
             "required": false,
             "type": "list[str]"
           },
+          "safety_removed": {
+            "required": false,
+            "type": "list[str]"
+          },
           "safety_unchecked": {
             "required": false,
             "type": "list[str]"
@@ -395,6 +1845,14 @@
             "type": "float | None"
           },
           "min": {
+            "required": false,
+            "type": "float | None"
+          },
+          "min_consistency": {
+            "required": false,
+            "type": "float | None"
+          },
+          "min_pass_k": {
             "required": false,
             "type": "float | None"
           }

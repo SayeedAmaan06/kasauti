@@ -229,7 +229,7 @@ def test_image_operator_writes_a_variant_in_the_output_dir(
     source = tmp_path / "bill.png"
     _make_image(source)
     out_dir = tmp_path / "variants"
-    op = op_cls(out_dir=out_dir)
+    op = op_cls(out_dir=out_dir, base_dir=tmp_path)
     case = Case(id="c1", input={"image": str(source), "note": "keep"})
     derived = op.apply(case, random.Random(7))
     assert derived is not None
@@ -244,7 +244,7 @@ def test_image_operator_writes_a_variant_in_the_output_dir(
 def test_image_operator_is_deterministic(tmp_path: Path) -> None:
     source = tmp_path / "bill.png"
     _make_image(source)
-    op = ImageRotate(out_dir=tmp_path / "v")
+    op = ImageRotate(out_dir=tmp_path / "v", base_dir=tmp_path)
     case = Case(id="c1", input={"image": str(source)})
     first = op.apply(case, random.Random(1))
     second = op.apply(case, random.Random(1))
@@ -258,7 +258,7 @@ def test_image_compress_writes_jpeg(tmp_path: Path) -> None:
 
     source = tmp_path / "bill.png"
     _make_image(source)
-    derived = ImageCompress(out_dir=tmp_path / "v").apply(
+    derived = ImageCompress(out_dir=tmp_path / "v", base_dir=tmp_path).apply(
         Case(id="c1", input={"image": str(source)}), random.Random(0)
     )
     assert derived is not None
@@ -271,7 +271,7 @@ def test_image_rotate_changes_the_pixels(tmp_path: Path) -> None:
 
     source = tmp_path / "bill.png"
     _make_image(source)
-    derived = ImageRotate(out_dir=tmp_path / "v").apply(
+    derived = ImageRotate(out_dir=tmp_path / "v", base_dir=tmp_path).apply(
         Case(id="c1", input={"image": str(source)}), random.Random(0)
     )
     assert derived is not None
@@ -298,7 +298,7 @@ def test_image_operator_not_applicable_without_image_paths(tmp_path: Path) -> No
 
 
 def test_image_operator_missing_file_names_the_field_not_the_path(tmp_path: Path) -> None:
-    op = ImageCompress(out_dir=tmp_path)
+    op = ImageCompress(out_dir=tmp_path, base_dir=tmp_path)
     case = Case(id="c1", input={"scan": {"front": str(tmp_path / "secret-name.png")}})
     with pytest.raises(FileNotFoundError, match=r"scan\.front") as info:
         op.apply(case, random.Random(0))
@@ -308,7 +308,7 @@ def test_image_operator_missing_file_names_the_field_not_the_path(tmp_path: Path
 def test_unreadable_image_names_the_field_not_the_path(tmp_path: Path) -> None:
     junk = tmp_path / "secret-name.png"
     junk.write_bytes(b"not an image")
-    op = ImageRotate(out_dir=tmp_path / "v")
+    op = ImageRotate(out_dir=tmp_path / "v", base_dir=tmp_path)
     with pytest.raises(ImageReadError, match=r"field 'image'.*UnidentifiedImageError") as info:
         op.apply(Case(id="c1", input={"image": str(junk)}), random.Random(0))
     assert "secret-name" not in str(info.value)
@@ -330,7 +330,7 @@ def test_exif_orientation_is_applied_before_transforming(tmp_path: Path) -> None
     exif = Image.Exif()
     exif[0x0112] = 6  # stored sideways: viewers turn it 90 degrees
     Image.new("RGB", (60, 20), (10, 10, 10)).save(source, exif=exif)
-    derived = ImageCompress(out_dir=tmp_path / "v").apply(
+    derived = ImageCompress(out_dir=tmp_path / "v", base_dir=tmp_path).apply(
         Case(id="c1", input={"image": str(source)}), random.Random(0)
     )
     assert derived is not None
@@ -341,7 +341,7 @@ def test_exif_orientation_is_applied_before_transforming(tmp_path: Path) -> None
 def test_long_file_names_are_truncated(tmp_path: Path) -> None:
     source = tmp_path / ("x" * 120 + ".png")
     _make_image(source)
-    derived = ImageCompress(out_dir=tmp_path / "v").apply(
+    derived = ImageCompress(out_dir=tmp_path / "v", base_dir=tmp_path).apply(
         Case(id="c1", input={"image": str(source)}), random.Random(0)
     )
     assert derived is not None
@@ -360,7 +360,7 @@ def test_image_operator_without_pillow_raises_before_touching_files(
     source = tmp_path / "bill.png"
     _make_image(source)
     monkeypatch.setitem(sys.modules, "PIL", None)
-    op = ImageRotate(out_dir=tmp_path / "v")
+    op = ImageRotate(out_dir=tmp_path / "v", base_dir=tmp_path)
     with pytest.raises(ImageSupportMissing):
         op.apply(Case(id="c1", input={"image": str(source)}), random.Random(0))
     assert not (tmp_path / "v").exists()
