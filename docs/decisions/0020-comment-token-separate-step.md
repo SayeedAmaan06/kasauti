@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `AGENTS.md`, "Decisions after the Wave 2 review"; `SECURITY.md`, "The comment token"; commits `caa3039` and `a5480c2`
+- Source: `AGENTS.md`, "Decisions after the Wave 2 review"; `SECURITY.md`, "The comment token"; commits `65fa070` and `e63024e`
 
 ## Context
 

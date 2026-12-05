@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `AGENTS.md`, "Decisions after the Wave 2 review" ("Fork verdicts are advisory"); `SECURITY.md`, "Fork pull requests are advisory"; commit `caa3039`
+- Source: `AGENTS.md`, "Decisions after the Wave 2 review" ("Fork verdicts are advisory"); `SECURITY.md`, "Fork pull requests are advisory"; commit `65fa070`
 
 ## Context
 

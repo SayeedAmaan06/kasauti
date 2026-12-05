@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `src/kasauti/models.py` (`MetricGate`); `src/kasauti/gate.py`; `src/kasauti/config.py`; `src/kasauti/checks/confidence.py`; `docs/public-api.md`; commits `b24c574` and `c22594c`
+- Source: `src/kasauti/models.py` (`MetricGate`); `src/kasauti/gate.py`; `src/kasauti/config.py`; `src/kasauti/checks/confidence.py`; `docs/public-api.md`; commits `cc62f97` and `da32ab4`
 
 ## Context
 

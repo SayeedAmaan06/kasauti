@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `AGENTS.md`, "Decisions after the Wave 1 review" ("Safety cases nobody checks"); `src/kasauti/gate.py`; `src/kasauti/aggregate.py`; commits `981a5d4`, `e12fb50`, `b4732e8` and `35e8a12`
+- Source: `AGENTS.md`, "Decisions after the Wave 1 review" ("Safety cases nobody checks"); `src/kasauti/gate.py`; `src/kasauti/aggregate.py`; commits `a56fbd5`, `8b4be1a`, `611e4f2` and `4c52c6e`
 
 ## Context
 

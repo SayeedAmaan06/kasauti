@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `src/kasauti/clients/openai_compat.py`; `src/kasauti/targets/http.py`; `src/kasauti/targets/openai.py`; `src/kasauti/commands_comment.py`; commit `1035682`
+- Source: `src/kasauti/clients/openai_compat.py`; `src/kasauti/targets/http.py`; `src/kasauti/targets/openai.py`; `src/kasauti/commands_comment.py`; commit `53489e1`
 
 ## Context
 

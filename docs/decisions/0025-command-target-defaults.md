@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `AGENTS.md`, "Decisions after the Wave 2 review" ("Command targets"); `src/kasauti/targets/command.py`; `src/kasauti/models.py` (`TargetSpec.retries`); commits `8e1de4b` and `b24c574`
+- Source: `AGENTS.md`, "Decisions after the Wave 2 review" ("Command targets"); `src/kasauti/targets/command.py`; `src/kasauti/models.py` (`TargetSpec.retries`); commits `77749f4` and `cc62f97`
 
 ## Context
 

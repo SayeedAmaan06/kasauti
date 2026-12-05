@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `sim/results.md`, "Recommendation"; commits `ebae080` and `cabe0ae`
+- Source: `sim/results.md`, "Recommendation"; commits `0edecd1` and `70878b2`
 
 ## Context
 

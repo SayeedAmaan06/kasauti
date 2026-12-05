@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `AGENTS.md`, "Decisions after the Wave 2 review" ("Change is raw"); commits `bfde487` and `b4732e8`
+- Source: `AGENTS.md`, "Decisions after the Wave 2 review" ("Change is raw"); commits `bc4330e` and `611e4f2`
 
 ## Context
 

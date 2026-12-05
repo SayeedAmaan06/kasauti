@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `src/kasauti/config.py` (`duplicate_keys`); `src/kasauti/loader.py`; commit `c22594c`
+- Source: `src/kasauti/config.py` (`duplicate_keys`); `src/kasauti/loader.py`; commit `da32ab4`
 
 ## Context
 

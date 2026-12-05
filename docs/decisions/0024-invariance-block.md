@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `AGENTS.md`, "Decisions after the Wave 1 review" ("Contract changes" and "Units"); `src/kasauti/models.py` (`InvarianceSpec`); `src/kasauti/loader.py`; commit `b19397f`
+- Source: `AGENTS.md`, "Decisions after the Wave 1 review" ("Contract changes" and "Units"); `src/kasauti/models.py` (`InvarianceSpec`); `src/kasauti/loader.py`; commit `dfbea0b`
 
 ## Context
 

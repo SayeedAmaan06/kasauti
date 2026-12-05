@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `AGENTS.md`, "Decisions after the Wave 1 review" ("The drop rule, stated exactly"); `src/kasauti/stats/paired.py`; commit `bfde487`
+- Source: `AGENTS.md`, "Decisions after the Wave 1 review" ("The drop rule, stated exactly"); `src/kasauti/stats/paired.py`; commit `bc4330e`
 
 ## Context
 

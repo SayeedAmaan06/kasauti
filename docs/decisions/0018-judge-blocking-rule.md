@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Source: `AGENTS.md`, "Wave 2 additions" and "Decisions after the Wave 2 review"; `src/kasauti/judge/blocking.py`; `src/kasauti/gate.py`; commits `2831bbf` and `b4732e8`
+- Source: `AGENTS.md`, "Wave 2 additions" and "Decisions after the Wave 2 review"; `src/kasauti/judge/blocking.py`; `src/kasauti/gate.py`; commits `be8c204` and `611e4f2`
 
 ## Context
 
